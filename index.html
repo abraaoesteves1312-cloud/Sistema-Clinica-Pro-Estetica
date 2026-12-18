@@ -13492,12 +13492,8 @@ function prepararLoginProfissional(){
   const formTeste=document.getElementById("formTeste");
   if(tabTeste) tabTeste.style.display="none";
   if(formTeste) formTeste.style.display="none";
-  if(!document.getElementById("loginAvisoProfissional")){
-    form.insertAdjacentHTML("afterbegin",`<div id="loginAvisoProfissional" class="msg" style="margin-bottom:12px;text-align:left">Acesso profissional local. No primeiro uso, informe um e-mail e uma senha para criar o administrador deste computador.</div>`);
-  }
-  if(!document.getElementById("btnRecuperarAcessoLocal")){
-    form.insertAdjacentHTML("beforeend",`<button id="btnRecuperarAcessoLocal" class="btn-light" style="width:100%;margin-top:9px" type="button" onclick="redefinirAcessoAdministradorLocal()">Recuperar acesso local</button><div class="msg" style="font-size:12px">Use este botão somente se o e-mail/senha não entrarem. Ele recria o administrador deste computador sem apagar pacientes, prontuários ou financeiro.</div>`);
-  }
+  /* Tela de login simplificada: avisos técnicos e "Recuperar acesso local" retirados da tela.
+     A função redefinirAcessoAdministradorLocal() continua no código, só não aparece mais. */
 }
 function usuarioConfigValidoLocal(u){
   return !!(u && String(u.email || "").trim() && (u.senhaHash || u.senha));
@@ -17302,7 +17298,7 @@ window.renderProntuarioCompletoSeguro = renderProntuarioProfissional;
 window.montarVisualProntuarioComEditar = function(){};
 document.addEventListener("DOMContentLoaded",function(){setTimeout(renderProntuarioProfissional,350);setTimeout(()=>importarEstoqueBaseClinica(false),500);});
 
-const versaoAppInstalavelSistema = "2026-08-01-supabase-user-switch-fix";
+const versaoAppInstalavelSistema = "2026-12-18-atualizacao-automatica";
 window.GEP_APP_VERSION = versaoAppInstalavelSistema;
 let promptInstalacaoAppSistema = null;
 
@@ -17354,8 +17350,46 @@ window.addEventListener("appinstalled",function(){
 document.addEventListener("DOMContentLoaded",function(){
   atualizarBotaoInstalarAppSistema();
   if("serviceWorker" in navigator && location.protocol !== "file:"){
-    navigator.serviceWorker.register("./service-worker.js?v="+encodeURIComponent(versaoAppInstalavelSistema))
-      .then(function(reg){ if(reg && reg.update) reg.update(); })
+    /* Aviso de atualização do aplicativo instalado (PC e celular):
+       quando sai versão nova, aparece "Atualização disponível" e a pessoa escolhe
+       "Atualizar agora" ou "Depois". Nada é baixado antes de ela aceitar. */
+    let atualizacaoAceitaSistema=false;
+    navigator.serviceWorker.addEventListener("controllerchange",function(){
+      if(!atualizacaoAceitaSistema) return;
+      atualizacaoAceitaSistema=false;
+      window.location.reload();
+    });
+    const mostrarAvisoAtualizacaoSistema=function(reg){
+      if(!reg || !reg.waiting || document.getElementById("avisoAtualizacaoAppSistema")) return;
+      const aviso=document.createElement("div");
+      aviso.id="avisoAtualizacaoAppSistema";
+      aviso.setAttribute("role","alert");
+      aviso.style.cssText="position:fixed;left:50%;bottom:20px;transform:translateX(-50%);z-index:999998;background:#fff;border:1px solid #e6d3b3;border-radius:16px;box-shadow:0 8px 30px rgba(0,0,0,.18);padding:14px 16px;max-width:min(420px,calc(100vw - 32px));width:100%;box-sizing:border-box;font-family:inherit";
+      aviso.innerHTML='<b style="display:block;margin-bottom:4px">Atualização disponível</b><span style="display:block;font-size:14px;color:#666;margin-bottom:12px">Tem uma versão nova do Gestão Estética Pro. A atualização baixa cerca de 9 MB. Quer atualizar agora?</span><div style="display:flex;gap:8px"><button type="button" class="btn-main" style="flex:1" id="btnAtualizarAgoraSistema">Atualizar agora</button><button type="button" class="btn-light" style="flex:1" id="btnAtualizarDepoisSistema">Depois</button></div>';
+      document.body.appendChild(aviso);
+      document.getElementById("btnAtualizarAgoraSistema").onclick=function(){
+        atualizacaoAceitaSistema=true;
+        this.innerText="Atualizando...";
+        if(reg.waiting) reg.waiting.postMessage("ATUALIZAR_AGORA");
+      };
+      document.getElementById("btnAtualizarDepoisSistema").onclick=function(){ aviso.remove(); };
+    };
+    navigator.serviceWorker.register("./service-worker.js",{updateViaCache:"none"})
+      .then(function(reg){
+        if(!reg) return;
+        if(reg.waiting && navigator.serviceWorker.controller) mostrarAvisoAtualizacaoSistema(reg);
+        reg.addEventListener("updatefound",function(){
+          const novo=reg.installing;
+          if(!novo) return;
+          novo.addEventListener("statechange",function(){
+            if(novo.state==="installed" && navigator.serviceWorker.controller) mostrarAvisoAtualizacaoSistema(reg);
+          });
+        });
+        const procurar=function(){ try{ reg.update(); }catch(e){} };
+        procurar();
+        setInterval(procurar,30*60*1000);
+        document.addEventListener("visibilitychange",function(){ if(document.visibilityState==="visible") procurar(); });
+      })
       .catch(function(e){ console.warn("Service worker nao registrado:",e); });
   }
 });

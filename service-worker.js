@@ -1,7 +1,11 @@
-const CACHE_NAME = "gestao-estetica-pro-recuperado-user-switch-supabase-v20260801";
-const CORE_ASSETS = [
-  "./",
-  "./index.html",
+/* Gestão Estética Pro - service worker
+   O aplicativo usa a versão guardada no aparelho.
+   Quando sai uma versão nova, ele só avisa ("Atualização disponível").
+   A versão nova só é baixada quando a pessoa clica em "Atualizar agora".
+   IMPORTANTE: a cada publicação, troque o número em VERSAO_APP abaixo. */
+const VERSAO_APP = "2026-12-18-v9";
+const CACHE_NAME = "gestao-estetica-pro-" + VERSAO_APP;
+const ARQUIVOS_PEQUENOS = [
   "./manifest.webmanifest",
   "./icons/icon-192.png",
   "./icons/icon-512.png",
@@ -9,11 +13,16 @@ const CORE_ASSETS = [
 ];
 
 self.addEventListener("install", event => {
+  /* Não baixa a tela do sistema aqui (ela é grande). Só os ícones. */
   event.waitUntil(
     caches.open(CACHE_NAME)
-      .then(cache => cache.addAll(CORE_ASSETS))
-      .then(() => self.skipWaiting())
+      .then(cache => cache.addAll(ARQUIVOS_PEQUENOS.map(u => new Request(u, { cache: "reload" }))))
+      .catch(() => {})
   );
+});
+
+self.addEventListener("message", event => {
+  if (event.data === "ATUALIZAR_AGORA") self.skipWaiting();
 });
 
 self.addEventListener("activate", event => {
@@ -24,20 +33,31 @@ self.addEventListener("activate", event => {
   );
 });
 
+function ehTelaDoSistema(request, url) {
+  return request.mode === "navigate" || url.pathname.endsWith("/") || url.pathname.endsWith("/index.html");
+}
+
+function buscarTelaNova() {
+  return fetch("./index.html", { cache: "no-store", credentials: "same-origin" })
+    .then(response => {
+      if (response && response.ok) {
+        const copy = response.clone();
+        caches.open(CACHE_NAME).then(cache => cache.put("./index.html", copy));
+      }
+      return response;
+    });
+}
+
 self.addEventListener("fetch", event => {
   if (event.request.method !== "GET") return;
-
   const url = new URL(event.request.url);
   if (url.origin !== self.location.origin) return;
 
-  if (event.request.mode === "navigate") {
+  if (ehTelaDoSistema(event.request, url)) {
     event.respondWith(
-      fetch(event.request)
-        .then(response => {
-          const copy = response.clone();
-          caches.open(CACHE_NAME).then(cache => cache.put("./index.html", copy));
-          return response;
-        })
+      caches.open(CACHE_NAME)
+        .then(cache => cache.match("./index.html"))
+        .then(cached => cached || buscarTelaNova())
         .catch(() => caches.match("./index.html"))
     );
     return;
@@ -46,11 +66,12 @@ self.addEventListener("fetch", event => {
   event.respondWith(
     caches.match(event.request).then(cached => {
       if (cached) return cached;
-
       return fetch(event.request)
         .then(response => {
-          const copy = response.clone();
-          caches.open(CACHE_NAME).then(cache => cache.put(event.request, copy));
+          if (response && response.ok) {
+            const copy = response.clone();
+            caches.open(CACHE_NAME).then(cache => cache.put(event.request, copy));
+          }
           return response;
         })
         .catch(() => caches.match("./index.html"));

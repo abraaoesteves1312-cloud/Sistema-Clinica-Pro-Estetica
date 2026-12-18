@@ -3312,10 +3312,50 @@ function escopoClinicaAtualSistema(){
   }catch(e){}
   return "";
 }
+const CHAVE_ESCOPO_ADMIN_CLINICA_SISTEMA="gepV2_escopoAdminClinica";
+function levarRegistrosAdminParaClinicaSistema(escopo){
+  /* Copia (sem apagar) os registros criados pelo administrador antes de entrar online
+     para a gaveta da clínica, para nada "sumir" quando o escopo muda. */
+  try{
+    const chaves=["pacientes","anamnese","evolucao","autorizacoes","fotos","agenda","procedimentosProntuario","cobrancasProntuario","mapasBotox","botox"];
+    chaves.forEach(k=>{
+      if(!chaveUsaEscopoClinicaSistema(k)) return;
+      const origem=JSON.parse(localStorage.getItem(`gepV2_clinic_${escopoAdminGeralSistema}_${k}`)||"[]");
+      if(!Array.isArray(origem)||!origem.length) return;
+      const chaveDestino=`gepV2_clinic_${escopo}_${k}`;
+      const destino=JSON.parse(localStorage.getItem(chaveDestino)||"[]");
+      if(!Array.isArray(destino)) return;
+      const ids=new Set(destino.map(x=>String((x&&x.id)??"")).filter(Boolean));
+      let mudou=false;
+      origem.forEach(item=>{
+        if(!item||typeof item!=="object"||Array.isArray(item)) return;
+        if(escopoDoRegistroSistema(item)) return;
+        const id=String(item.id??"");
+        if(id && ids.has(id)) return;
+        destino.push({...item,clinicScope:escopo});
+        if(id) ids.add(id);
+        mudou=true;
+      });
+      if(mudou) localStorage.setItem(chaveDestino,JSON.stringify(destino));
+    });
+  }catch(e){console.warn("Não foi possível levar registros do administrador para a clínica:",e);}
+}
 function ativarEscopoClinicaSistema(clinicId){
   const escopo=normalizarEscopoClinicaSistema(clinicId);
-  if(escopo) window.__clinicScopeSistema=escopo;
+  if(escopo){
+    const anterior=window.__clinicScopeSistema||"";
+    window.__clinicScopeSistema=escopo;
+    if(escopo!==escopoAdminGeralSistema){
+      if(anterior===escopoAdminGeralSistema) levarRegistrosAdminParaClinicaSistema(escopo);
+    }
+  }
   return escopo;
+}
+function escopoClinicaLembradaAdminSistema(){
+  try{return normalizarEscopoClinicaSistema(sessionStorage.getItem(CHAVE_ESCOPO_ADMIN_CLINICA_SISTEMA)||"");}catch(e){return "";}
+}
+function esquecerEscopoClinicaAdminSistema(){
+  try{sessionStorage.removeItem(CHAVE_ESCOPO_ADMIN_CLINICA_SISTEMA);}catch(e){}
 }
 function limparEscopoClinicaSistema(){
   window.__clinicScopeSistema="";
@@ -3611,7 +3651,7 @@ function pacienteAtivoSistema(p){return !p || (p.ativo!==false && p.status!=="in
 function pacienteInativoSistema(p){return !!p && (p.ativo===false || p.active===false || p.status==="inativo")}
 function optsPac(){let p=get("pacientes").filter(pacienteAtivoSistema);return p.map(x=>`<option value="${x.nome}">${x.nome}</option>`).join("")||"<option>Nenhum paciente</option>"}
 function optsProc(){return procedimentos.map(x=>`<option value="${x}">${x}</option>`).join("")}
-function atualizarSelects(){[prontPaciente,anaPaciente,agePaciente,evoPaciente,autPaciente,botPaciente].forEach(s=>s.innerHTML=optsPac());if(typeof finPaciente!=="undefined"&&finPaciente)finPaciente.innerHTML='<option value="">Clínica / despesa geral</option>'+optsPac();[ageProc,evoProc,autProc].forEach(s=>s.innerHTML=optsProc());preencherSelectHorariosAgenda()}
+function atualizarSelects(){["prontPaciente","anaPaciente","agePaciente","evoPaciente","autPaciente","botPaciente"].forEach(id=>{const s=document.getElementById(id);if(s)s.innerHTML=optsPac();});if(typeof finPaciente!=="undefined"&&finPaciente)finPaciente.innerHTML='<option value="">Clínica / despesa geral</option>'+optsPac();["ageProc","evoProc","autProc"].forEach(id=>{const s=document.getElementById(id);if(s)s.innerHTML=optsProc();});preencherSelectHorariosAgenda()}
 function buscarCEP(){
   const cep = (pacCep.value || "").replace(/\D/g,"");
   if(cep.length !== 8) return;
@@ -10316,7 +10356,7 @@ function imprimirRelatorioPacienteProntuario(){
   },120);
 }
 function atualizarTudo(){try{garantirNumerosAtendimentoPacientes();}catch(e){}try{prepararModulosLGPD();}catch(e){}try{renderProntuarioCompletoSeguro();}catch(e){}try{renderHorariosSeguro();}catch(e){}atualizarSelects();try{aplicarPrivacidadeSelectsAposAtualizar();}catch(e){}try{prepararModulosLGPD();}catch(e){};preencherTermoAutomatico();atualizarListas();try{renderEstoquePro();}catch(e){}limparDadosVazadosLGPD();limparRodapeVazado();try{renderArquivosFotos();}catch(e){}limparRodapeVazado();limparDadosVazadosLGPD();atualizarDash();montarMapa();renderProntuario()}
-document.addEventListener("DOMContentLoaded",()=>{let d=new Date().toISOString().slice(0,10);[anaData,ageData,evoData,autData,botData,fotoData,estValidade].forEach(x=>x.value=d);atualizarSelects();preencherTermoAutomatico();montarMapa();try{renderConfig();renderProcedimentosAgenda();renderCalendarioAgenda();renderHorariosSeguro();}catch(e){} prepararAssinaturaDigital(); prepararAssinaturaAnamnese(); medPeso.addEventListener("input",calcularIMCAnamnese); medAltura.addEventListener("input",calcularIMCAnamnese); medPeso.addEventListener("input",calcularIMCCorporal); medAltura.addEventListener("input",calcularIMCCorporal)});
+document.addEventListener("DOMContentLoaded",()=>{let d=new Date().toISOString().slice(0,10);["anaData","ageData","evoData","autData","botData","fotoData","estValidade"].forEach(id=>{const x=document.getElementById(id);if(x)x.value=d;});atualizarSelects();preencherTermoAutomatico();montarMapa();try{renderConfig();renderProcedimentosAgenda();renderCalendarioAgenda();renderHorariosSeguro();}catch(e){} prepararAssinaturaDigital(); prepararAssinaturaAnamnese(); medPeso.addEventListener("input",calcularIMCAnamnese); medAltura.addEventListener("input",calcularIMCAnamnese); medPeso.addEventListener("input",calcularIMCCorporal); medAltura.addEventListener("input",calcularIMCCorporal)});
 
 /* Financeiro da clínica - corrigido sem busca de paciente */
 function moedaFinanceiro(v){
@@ -13373,8 +13413,19 @@ async function senhaHashSistemaProfissional(email,senha){
 function configSistemaSeguro(){
   return configSistema();
 }
+const CHAVE_ADMIN_CLINICA_PADRAO_SISTEMA="gepV2_adminClinicaPadrao";
+function lembrarClinicaPadraoAdminSistema(clinicId){
+  try{
+    const id=String(clinicId||"").trim();
+    if(id && usuarioSuporteSuperadminPainelSistema(usuarioAtualSistema())) localStorage.setItem(CHAVE_ADMIN_CLINICA_PADRAO_SISTEMA,id);
+  }catch(e){}
+}
+function clinicaPadraoAdminSistema(){
+  try{return String(localStorage.getItem(CHAVE_ADMIN_CLINICA_PADRAO_SISTEMA)||"").trim();}catch(e){return "";}
+}
 function salvarConfigSistemaSeguro(conf){
   const final={...(conf || {})};
+  lembrarClinicaPadraoAdminSistema(final.online && final.online.clinicId);
   final.usuarios=mesclarUsuariosAcessoSistema(Array.isArray(final.usuarios)?final.usuarios:[]);
   const escopoAtual=escopoClinicaAtualSistema();
   if(escopoAtual && escopoAtual!==escopoAdminGeralSistema){
@@ -13569,7 +13620,7 @@ async function autenticarUsuarioOnlineComoLocalSistema(email,senha,opcoes={}){
   conf.online.ativo=true;
   conf.online.supabaseUrl=limparUrlSupabaseSistema(conf.online.supabaseUrl || SUPABASE_URL_CORRETA_SISTEMA);
   if(chaveSupabaseComercialSistema()) conf.online.supabaseAnonKey=chaveSupabaseComercialSistema();
-  conf.online.clinicId=perfil.clinic_id || "";
+  conf.online.clinicId=perfil.clinic_id || (superadmin ? clinicaPadraoAdminSistema() : "") || "";
   conf.online.email=email;
   conf.online.senha="";
   const usuario={
@@ -13869,6 +13920,7 @@ function redefinirGlobaisUsuarioLogoutSistema(){
   window.__userIdSistema=null;
   window.__supabaseUserIdSistema=null;
   window.__clinicScopeSistema=null;
+  esquecerEscopoClinicaAdminSistema();
   window.__clinicIdSistema=null;
   window.__onlineClinicIdSistema=null;
   window.__perfilUsuarioSistema=null;
@@ -13946,6 +13998,8 @@ function limparUrlSupabaseSistema(valor){
   url=url.replace(/\/rest\/v1\/?$/i,"");
   if(url.startsWith("://")) url="https"+url;
   if(url && !/^https?:\/\//i.test(url)) url="https://"+url;
+  /* Corrige automaticamente o endereço antigo digitado errado do projeto Supabase. */
+  if(typeof SUPABASE_PROJECT_REF_ANTIGO_ERRADO_SISTEMA!=="undefined" && url.toLowerCase().includes(SUPABASE_PROJECT_REF_ANTIGO_ERRADO_SISTEMA)) url=SUPABASE_URL_CORRETA_SISTEMA;
   return url.replace(/\/+$/,"");
 }
 function limparChaveSupabaseSistema(valor){
@@ -14141,6 +14195,7 @@ async function limparSessaoAtualSemFecharAppSistema(){
   removerBloqueioPlanoComercialSistema();
   sessionStorage.removeItem("gepV2_usuarioLogado");
   limparEscopoClinicaSistema();
+  esquecerEscopoClinicaAdminSistema();
   try{limparCamposOnlineSessaoSistema();}catch(e){}
   try{
     ["onlineClinicId","onlineEmailSistema","onlineSenhaSistema"].forEach(id=>{
@@ -14282,6 +14337,7 @@ async function sairOnlineSistema(){
   if(db) await db.auth.signOut({ scope:"local" });
   limparChavesSessaoUsuarioSistema();
   limparEscopoClinicaSistema();
+  esquecerEscopoClinicaAdminSistema();
   window.__clienteSupabaseSistema=null;
   window.__clienteSupabaseChave="";
   removerBloqueioPlanoComercialSistema();
@@ -14496,7 +14552,8 @@ async function carregarPlanoClinicaOnlineSistema(mostrarAviso=false){
     if(perfilResp.error) throw perfilResp.error;
     const perfil=perfilResp.data;
     if(!perfil?.clinic_id){
-      limparClinicaOnlineLocalSistema();
+      /* O administrador geral não tem clínica própria no perfil: mantém o ID da clínica que ele digitou. */
+      if(!usuarioSuporteSuperadminPainelSistema(usuarioAtualSistema())) limparClinicaOnlineLocalSistema();
       atualizarPainelPlanoComercialSistema({mensagem:"Este usuário ainda não está vinculado a uma clínica online."});
       return false;
     }
@@ -15168,13 +15225,19 @@ async function diagnosticarConexaoOnlineSistema(){
     marcar(!!db,"Cliente Supabase criado",db ? "" : "URL ou chave não foram aceitas pela biblioteca");
     if(!db) return;
 
+    let sessaoLoginJaAtiva=false;
     if(!email || !senha){
-      marcar(false,"Login online","preencha e-mail e senha para testar login");
-      if(status) status.innerText="Diagnóstico parou: falta e-mail ou senha.";
-      return;
+      try{sessaoLoginJaAtiva=!!(await db.auth.getSession())?.data?.session;}catch(e){}
+      if(sessaoLoginJaAtiva){
+        marcar(true,"Login online","sessão do login já ativa");
+      }else{
+        marcar(false,"Login online","preencha e-mail e senha para testar login");
+        if(status) status.innerText="Diagnóstico parou: falta e-mail ou senha.";
+        return;
+      }
     }
 
-    try{
+    if(!sessaoLoginJaAtiva) try{
       const login=await promessaComTempoSistema(db.auth.signInWithPassword({email,password:senha}),"Login no Supabase",15);
       if(login.error){
         logErroDiagnostico("Login online",login.error);
@@ -17296,6 +17359,105 @@ document.addEventListener("DOMContentLoaded",function(){
       .catch(function(e){ console.warn("Service worker nao registrado:",e); });
   }
 });
+</script>
+<script>
+/* ===== Recuperação de senha pelo Supabase (tela de login) ===== */
+(function(){
+  const URL_APP_PUBLICADO="https://abraaoesteves1312-cloud.github.io/Sistema-Clinica-Pro-Estetica/";
+  let modoRecuperacao=false;
+  try{
+    const h=String(location.hash||""), q=String(location.search||"");
+    modoRecuperacao=/type=recovery/i.test(h)||/type=recovery/i.test(q);
+  }catch(e){}
+  function msgLoginRecuperacao(texto,ok){
+    const m=document.getElementById("msgLogin");
+    if(m){m.innerText=texto;m.style.color=ok?"#2e7d32":"";}
+  }
+  function enderecoRetornoRecuperacao(){
+    if(/^https?:/i.test(location.protocol)) return location.origin+location.pathname;
+    return URL_APP_PUBLICADO;
+  }
+  window.solicitarRecuperacaoSenhaSistema=async function(){
+    const campo=document.getElementById("emailLogin");
+    const email=String(campo&&campo.value||"").trim().toLowerCase();
+    if(!email||!email.includes("@")){msgLoginRecuperacao("Digite seu e-mail no campo acima e clique de novo em \"Esqueci minha senha\".");if(campo)campo.focus();return;}
+    let db=null;
+    try{db=clienteSupabaseSistema();}catch(e){}
+    if(!db||!db.auth){msgLoginRecuperacao("Sem conexão com o servidor online. Verifique a internet e tente de novo.");return;}
+    msgLoginRecuperacao("Enviando e-mail de recuperação...");
+    try{
+      const r=await db.auth.resetPasswordForEmail(email,{redirectTo:enderecoRetornoRecuperacao()});
+      if(r&&r.error) throw r.error;
+      msgLoginRecuperacao("Pronto! Se este e-mail estiver cadastrado, você vai receber um link para criar uma senha nova. Confira também a caixa de spam.",true);
+    }catch(e){
+      msgLoginRecuperacao("Não foi possível enviar o e-mail: "+(e&&e.message?e.message:String(e)));
+    }
+  };
+  function abrirTelaNovaSenhaSistema(){
+    if(document.getElementById("painelNovaSenhaSistema")) return;
+    const fundo=document.createElement("div");
+    fundo.id="painelNovaSenhaSistema";
+    fundo.style.cssText="position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:999999;display:flex;align-items:center;justify-content:center;padding:16px";
+    fundo.innerHTML=`<div style="background:#fff;border-radius:16px;max-width:380px;width:100%;padding:22px;box-shadow:0 10px 40px rgba(0,0,0,.3);font-family:inherit">
+      <h3 style="margin:0 0 6px">Criar nova senha</h3>
+      <p style="margin:0 0 14px;font-size:14px;color:#666">Digite a nova senha duas vezes. Ela vale para entrar no sistema e no acesso online.</p>
+      <input id="novaSenhaSistema1" type="password" placeholder="Nova senha (mínimo 6 caracteres)" style="width:100%;box-sizing:border-box;margin-bottom:8px;padding:11px;border:1px solid #ccc;border-radius:10px">
+      <input id="novaSenhaSistema2" type="password" placeholder="Repita a nova senha" style="width:100%;box-sizing:border-box;margin-bottom:12px;padding:11px;border:1px solid #ccc;border-radius:10px">
+      <button class="btn-main" type="button" style="width:100%" onclick="salvarNovaSenhaSistema()">Salvar nova senha</button>
+      <div id="msgNovaSenhaSistema" class="msg" style="margin-top:10px"></div>
+    </div>`;
+    document.body.appendChild(fundo);
+  }
+  window.salvarNovaSenhaSistema=async function(){
+    const s1=String(document.getElementById("novaSenhaSistema1")?.value||"");
+    const s2=String(document.getElementById("novaSenhaSistema2")?.value||"");
+    const msg=document.getElementById("msgNovaSenhaSistema");
+    const aviso=t=>{if(msg)msg.innerText=t;};
+    if(s1.length<6){aviso("A senha precisa ter pelo menos 6 caracteres.");return;}
+    if(s1!==s2){aviso("As duas senhas não são iguais.");return;}
+    let db=null;
+    try{db=clienteSupabaseSistema();}catch(e){}
+    if(!db||!db.auth){aviso("Sem conexão com o servidor online.");return;}
+    aviso("Salvando...");
+    try{
+      const r=await db.auth.updateUser({password:s1});
+      if(r&&r.error) throw r.error;
+      try{window.__trocaUsuarioLoginSistema=true;await db.auth.signOut({scope:"local"});}catch(e){}
+      finally{window.__trocaUsuarioLoginSistema=false;}
+      try{history.replaceState(null,"",location.pathname);}catch(e){}
+      document.getElementById("painelNovaSenhaSistema")?.remove();
+      msgLoginRecuperacao("Senha alterada! Agora entre com seu e-mail e a senha nova.",true);
+    }catch(e){
+      aviso("Não foi possível salvar: "+(e&&e.message?e.message:String(e))+". Se o link expirou, peça outro em \"Esqueci minha senha\".");
+    }
+  };
+  function colocarBotaoEsqueciSenha(){
+    const form=document.getElementById("formLogin");
+    if(!form||document.getElementById("btnEsqueciSenhaSistema")) return;
+    const btn=document.createElement("button");
+    btn.id="btnEsqueciSenhaSistema";
+    btn.type="button";
+    btn.className="btn-light";
+    btn.style.cssText="width:100%;margin-top:9px";
+    btn.textContent="Esqueci minha senha";
+    btn.onclick=()=>window.solicitarRecuperacaoSenhaSistema();
+    const msg=document.getElementById("msgLogin");
+    if(msg) form.insertBefore(btn,msg); else form.appendChild(btn);
+  }
+  function iniciarRecuperacaoSenha(){
+    colocarBotaoEsqueciSenha();
+    setTimeout(colocarBotaoEsqueciSenha,1500);
+    if(!modoRecuperacao) return;
+    let db=null;
+    try{db=clienteSupabaseSistema();}catch(e){}
+    if(db&&db.auth){
+      try{db.auth.onAuthStateChange(ev=>{if(ev==="PASSWORD_RECOVERY") abrirTelaNovaSenhaSistema();});}catch(e){}
+    }
+    setTimeout(abrirTelaNovaSenhaSistema,800);
+  }
+  if(document.readyState==="loading") document.addEventListener("DOMContentLoaded",iniciarRecuperacaoSenha);
+  else iniciarRecuperacaoSenha();
+})();
 </script>
 </body>
 </html>

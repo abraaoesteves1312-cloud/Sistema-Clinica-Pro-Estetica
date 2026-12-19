@@ -18168,6 +18168,8 @@ document.addEventListener("DOMContentLoaded",function(){
     try{
       const online=configOnlineSistema();
       if(!online || !online.ativo || !online.clinicId) return;
+      /* Atualiza o formulário de Configurações antes: senão a baixa lia o formulário vazio e desligava o online. */
+      try{ preencherConfigOnlineSistema(); }catch(e){}
       await Promise.race([baixarAgendaOnlineSistema(), new Promise(function(res){ setTimeout(res,8000); })]);
     }catch(e){}
   }
@@ -18244,6 +18246,44 @@ document.addEventListener("DOMContentLoaded",function(){
     return r;
   };
   try{ abrirTela=window.abrirTela; }catch(e){}
+})();
+</script>
+<script>
+/* Baixa automática do online ao entrar (dez/2026): o computador não fica mais "zerado" depois do login ou de uma atualização. */
+(function(){
+  async function sincronizarAoEntrarSistema(){
+    if(window.__baixandoAutoSistema) return;
+    window.__baixandoAutoSistema=true;
+    try{
+      const o=configOnlineSistema();
+      if(!o || !o.ativo || !o.clinicId) return;
+      try{ preencherConfigOnlineSistema(); }catch(e){}
+      const db=clienteSupabaseSistema(); if(!db) return;
+      const s=await db.auth.getSession();
+      if(!s || !s.data || !s.data.session) return;
+      await baixarTudoBasicoOnlineSistema();
+      try{ preencherConfigOnlineSistema(); }catch(e){}
+    }catch(e){ console.warn("Baixa automática do online:",e); }
+    finally{ window.__baixandoAutoSistema=false; }
+  }
+  window.sincronizarAoEntrarSistema=sincronizarAoEntrarSistema;
+  const entrarBaseAuto=window.entrarSistema;
+  window.entrarSistema=async function(){
+    const r=await entrarBaseAuto.apply(this,arguments);
+    try{ if(usuarioAtualSistema()) await sincronizarAoEntrarSistema(); }catch(e){}
+    return r;
+  };
+  try{ entrarSistema=window.entrarSistema; }catch(e){}
+  function aoAbrir(){
+    setTimeout(function(){
+      try{
+        const logado=sessionStorage.getItem("gepV2_usuarioLogado");
+        const app=document.getElementById("app");
+        if(logado && app && app.classList.contains("active")) sincronizarAoEntrarSistema();
+      }catch(e){}
+    },3500);
+  }
+  if(document.readyState==="loading") document.addEventListener("DOMContentLoaded",aoAbrir); else aoAbrir();
 })();
 </script>
 </body>

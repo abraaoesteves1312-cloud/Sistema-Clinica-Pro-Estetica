@@ -18863,7 +18863,7 @@ document.addEventListener("DOMContentLoaded",function(){
 <script>
 /* Configurações da clínica guardadas no Supabase (tabela clinic_settings), para valerem em todos os aparelhos */
 (function(){
-  const CHAVES=["taxasMaquininha","despesasFixas","profissionaisTermo"];
+  const CHAVES=["taxasMaquininha","despesasFixas","profissionaisTermo","dadosClinica","temaClinica"];
   const pendentes={}; let timer=null;
   function online(){ try{ const o=configOnlineSistema(); return o && o.ativo && o.clinicId ? o : null; }catch(e){ return null; } }
   async function enviar(){
@@ -18895,6 +18895,7 @@ document.addEventListener("DOMContentLoaded",function(){
       });
       if(Object.keys(pendentes).length) enviar();
       try{ renderFinanceiroPro(); }catch(e){}
+      try{ window.dispatchEvent(new Event("gepConfigOnlineBaixada")); }catch(e){}
     }catch(e){ console.warn("Config online (baixar):",e); }
   }
   window.baixarConfigClinicaOnlineSistema=baixar;
@@ -18913,6 +18914,469 @@ document.addEventListener("DOMContentLoaded",function(){
     return r;
   };
   try{ baixarTudoBasicoOnlineSistema=window.baixarTudoBasicoOnlineSistema; }catch(e){}
+})();
+</script>
+<style>
+/* v20 - Configurações em abas */
+#configuracoes .box[data-aba-ativa] > [data-cfgaba="nenhuma"]{display:none!important}
+#configuracoes .box[data-aba-ativa="clinica"] > [data-cfgaba]:not([data-cfgaba~="clinica"]):not([data-cfgaba="todas"]),
+#configuracoes .box[data-aba-ativa="equipe"] > [data-cfgaba]:not([data-cfgaba~="equipe"]):not([data-cfgaba="todas"]),
+#configuracoes .box[data-aba-ativa="online"] > [data-cfgaba]:not([data-cfgaba~="online"]):not([data-cfgaba="todas"]),
+#configuracoes .box[data-aba-ativa="backup"] > [data-cfgaba]:not([data-cfgaba~="backup"]):not([data-cfgaba="todas"]),
+#configuracoes .box[data-aba-ativa="plano"] > [data-cfgaba]:not([data-cfgaba~="plano"]):not([data-cfgaba="todas"]),
+#configuracoes .box[data-aba-ativa="aparencia"] > [data-cfgaba]:not([data-cfgaba~="aparencia"]):not([data-cfgaba="todas"]),
+#configuracoes .box[data-aba-ativa="admin"] > [data-cfgaba]:not([data-cfgaba~="admin"]):not([data-cfgaba="todas"]){display:none!important}
+.cfg-abas-barra{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 18px;padding-bottom:14px;border-bottom:1px solid var(--line)}
+.cfg-abas-barra button{padding:10px 16px;border-radius:999px;background:#fff8f4;border:1px solid var(--line);color:var(--text);font-size:14px}
+.cfg-abas-barra button.ativa{background:linear-gradient(135deg,#d9a15f,#b8893b);color:#fff;border-color:transparent}
+#configuracoes .box[data-aba-ativa="equipe"] > .config-grid-pro{display:block!important}
+#configuracoes .box[data-aba-ativa="equipe"] > .config-grid-pro > section{margin-bottom:16px}
+.cfg-campo{display:block;font-size:12px;font-weight:bold;color:var(--muted);margin-bottom:2px}
+.cfg-campo input{margin-top:4px;font-weight:normal}
+.cfg-extra-grid{display:grid!important;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:0 12px}
+.cfg-atalho-titulo{font-size:13px;font-weight:bold;color:var(--muted);margin:6px 0}
+#cardCadastroFuncionarios .config-acoes{margin-bottom:12px}
+.cfg-online-rapido{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px;margin:14px 0}
+.cfg-online-rapido button{padding:16px;font-size:16px;border-radius:16px;display:flex;flex-direction:column;align-items:center;gap:4px}
+.cfg-online-rapido button small{font-weight:normal;font-size:12px;opacity:.9}
+.cfg-avancado{margin:8px 0 12px;border:1px dashed var(--line);border-radius:14px;padding:10px 14px;background:#fffdfb}
+.cfg-avancado summary{cursor:pointer;font-weight:bold;color:var(--muted);font-size:13px}
+.cfg-avancado[open] summary{margin-bottom:12px}
+.cfg-backup-info{padding:12px 14px;border-radius:14px;margin:10px 0;font-size:14px}
+.cfg-backup-info.ok{background:#e9f7ef;color:#287a45}
+.cfg-backup-info.alerta{background:#fff3cd;color:#856404}
+.cfg-temas{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:10px;margin:12px 0}
+.cfg-tema{display:flex;flex-direction:column;align-items:flex-start;gap:8px;padding:12px;border-radius:16px;background:#fff;border:2px solid var(--line);color:var(--text);font-size:13px;text-align:left}
+.cfg-tema.ativo{border-color:var(--gold);box-shadow:0 0 0 3px rgba(184,137,59,.18)}
+.cfg-tema-cores{display:flex;gap:4px}
+.cfg-tema-cores i{width:26px;height:26px;border-radius:50%;border:1px solid rgba(0,0,0,.08);display:block}
+.cfg-cor-linha{display:flex;gap:10px;align-items:center;margin-top:6px}
+.cfg-cor-linha input[type=color]{width:60px;height:44px;padding:2px;margin:0}
+.cfg-logo-linha{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+.cfg-logo-previa{width:80px;height:80px;border-radius:18px;border:1px dashed var(--line);display:grid;place-items:center;font-size:12px;color:var(--muted);overflow:hidden;background:#fff}
+.cfg-logo-previa img{width:100%;height:100%;object-fit:contain}
+.cfg-logo-botao{cursor:pointer;padding:10px 16px;border-radius:12px}
+.logo-app .mark.mark-com-logo{background-size:cover!important;background-position:center!important;background-color:#fff!important;background-repeat:no-repeat!important}
+</style>
+<script>
+/* v20 - Configurações em abas, equipe unificada, online simples, backup com data, dados da clínica e temas de cores */
+(function(){
+  function el(id){ return document.getElementById(id); }
+  function esc(v){ return String(v==null?"":v).replace(/&/g,"&amp;").replace(/"/g,"&quot;").replace(/</g,"&lt;"); }
+  function souDono(){ try{ return !!usuarioSuporteSuperadminPainelSistema(usuarioAtualSistema()); }catch(e){ return false; } }
+  function lerUm(k){ try{ const v=get(k); return (Array.isArray(v)&&v[0]&&typeof v[0]==="object") ? v[0] : {}; }catch(e){ return {}; } }
+  function gravarUm(k,obj){ const o=Object.assign({},obj); delete o.clinicScope; salvarConfigClinicaSistema(k,[o]); }
+  window.dadosClinicaSistema=function(){ return lerUm("dadosClinica"); };
+  window.temaClinicaSistema=function(){ return lerUm("temaClinica"); };
+
+  /* ================= TEMAS DE CORES ================= */
+  const TEMAS=[
+    {id:"rose",nome:"Creme rosado (padrão)",amostra:["#fff1ec","#e9b9ac","#b8893b"]},
+    {id:"nude",nome:"Nude champanhe",fundo:{h:34,k:.75},acento:{h:36,k:.55},texto:{h:28,k:.6},amostra:["#faf5ee","#e4d3bb","#a88b5c"]},
+    {id:"salvia",nome:"Verde sálvia",fundo:{h:95,k:.45},acento:{h:115,k:.38},texto:{h:140,k:.35},amostra:["#f4f7f0","#c9d6bf","#6f8f68"]},
+    {id:"azul",nome:"Azul sereno",fundo:{h:210,k:.6},acento:{h:212,k:.55},texto:{h:215,k:.45},amostra:["#f1f6fb","#bcd2e6","#4f7fa8"]},
+    {id:"lavanda",nome:"Lavanda",fundo:{h:275,k:.55},acento:{h:272,k:.42},texto:{h:275,k:.35},amostra:["#f7f3fb","#d6c7e6","#8a6aa8"]},
+    {id:"pink",nome:"Rosa blush",fundo:{h:345,k:.8},acento:{h:340,k:.6},texto:{h:340,k:.5},amostra:["#fdf1f4","#efbccb","#b8577a"]},
+    {id:"grafite",nome:"Grafite e dourado",fundo:{h:30,k:.05},acento:{h:38,k:1},texto:{h:30,k:.08},amostra:["#f6f6f5","#d6d3cf","#b8893b"]}
+  ];
+  const MANTER=new Set(["253,236,234","159,47,47","255,243,205","133,100,4","233,247,239","40,122,69","37,211,102","243,251,245","251,234,234","170,61,49","184,75,75","139,63,86"]);
+  function hexParaRgb(h){ h=h.replace("#",""); if(h.length===3||h.length===4) h=h.split("").map(c=>c+c).join(""); const n=parseInt(h.slice(0,6),16); const a=h.length===8?parseInt(h.slice(6,8),16)/255:1; return [n>>16&255,n>>8&255,n&255,a]; }
+  function rgbParaHsl(r,g,b){ r/=255;g/=255;b/=255; const mx=Math.max(r,g,b),mn=Math.min(r,g,b); let h=0,s=0; const l=(mx+mn)/2; if(mx!==mn){ const d=mx-mn; s=l>.5?d/(2-mx-mn):d/(mx+mn); h=mx===r?((g-b)/d+(g<b?6:0)):mx===g?((b-r)/d+2):((r-g)/d+4); h*=60; } return [h,s,l]; }
+  function hslParaRgb(h,s,l){ h=((h%360)+360)%360/360; if(s===0){ const v=Math.round(l*255); return [v,v,v]; } const q=l<.5?l*(1+s):l+s-l*s,p=2*l-q; const f=t=>{ if(t<0)t+=1; if(t>1)t-=1; if(t<1/6) return p+(q-p)*6*t; if(t<1/2) return q; if(t<2/3) return p+(q-p)*(2/3-t)*6; return p; }; return [f(h+1/3),f(h),f(h-1/3)].map(x=>Math.round(x*255)); }
+  function temaDeCor(hex){ const [r,g,b]=hexParaRgb(hex); const [h,s]=rgbParaHsl(r,g,b); const k=Math.max(.15,Math.min(1.2,s/.5)); return {fundo:{h:h,k:Math.min(.9,k*.8)},acento:{h:h,k:k},texto:{h:h,k:Math.min(.6,k*.5)}}; }
+  function trocarCor(r,g,b,a,t){
+    if(MANTER.has(r+","+g+","+b)) return null;
+    const [h,s,l]=rgbParaHsl(r,g,b);
+    if(s<.06) return null;
+    const quente=(h<=62||h>=330); if(!quente) return null;
+    const fam=l>=.86?t.fundo:(l<=.32?t.texto:t.acento);
+    if(!fam) return null;
+    const ns=Math.max(0,Math.min(1,s*fam.k));
+    const [nr,ng,nb]=hslParaRgb(fam.h,ns,l);
+    return a<1?`rgba(${nr}, ${ng}, ${nb}, ${+a.toFixed(3)})`:`rgb(${nr}, ${ng}, ${nb})`;
+  }
+  function trocarCoresTexto(val,t){
+    return val.replace(/#[0-9a-fA-F]{3,8}\b|rgba?\(\s*\d+\s*,\s*\d+\s*,\s*\d+\s*(?:,\s*[\d.]+\s*)?\)/g,function(m){
+      let r,g,b,a=1;
+      if(m[0]==="#"){ if(![3,4,6,8].includes(m.length-1)) return m; [r,g,b,a]=hexParaRgb(m); }
+      else { const n=m.match(/[\d.]+/g).map(Number); [r,g,b]=n; if(n.length>3) a=n[3]; }
+      return trocarCor(r,g,b,a,t)||m;
+    });
+  }
+  function regrasDoTema(lista,t,saida){
+    for(const regra of lista){
+      try{
+        if(regra.cssRules && regra.media){ const dentro=[]; regrasDoTema(regra.cssRules,t,dentro); if(dentro.length) saida.push("@media "+regra.media.mediaText+"{"+dentro.join("")+"}"); continue; }
+        if(!regra.style || !regra.selectorText) continue;
+        const decl=[];
+        for(let i=0;i<regra.style.length;i++){
+          const p=regra.style[i]; const v=regra.style.getPropertyValue(p);
+          if(!v || !/#|rgb/.test(v) || v.length>3000) continue;
+          const nv=trocarCoresTexto(v,t);
+          if(nv!==v) decl.push(p+":"+nv+(regra.style.getPropertyPriority(p)?" !important":""));
+        }
+        if(decl.length) saida.push(regra.selectorText+"{"+decl.join(";")+"}");
+      }catch(e){}
+    }
+  }
+  function temaEscolhido(){ const c=window.temaClinicaSistema(); if(c.cor) return Object.assign({id:"cor"},temaDeCor(c.cor)); return TEMAS.find(x=>x.id===c.id)||TEMAS[0]; }
+  let assinaturaTema="";
+  window.aplicarTemaClinicaSistema=function(forcar){
+    const c=window.temaClinicaSistema();
+    const t=temaEscolhido();
+    const folhas=[...document.styleSheets].filter(f=>!(f.ownerNode&&f.ownerNode.id==="temaClinicaCss"));
+    const assinatura=(c.cor||t.id)+"|"+folhas.length;
+    let estilo=el("temaClinicaCss");
+    if(!forcar && assinatura===assinaturaTema && estilo) { temaInline(t); aplicarLogo(c); return; }
+    assinaturaTema=assinatura;
+    if(!estilo){ estilo=document.createElement("style"); estilo.id="temaClinicaCss"; } (document.body||document.head).appendChild(estilo);
+    temaInline(t);
+    if(!t.fundo){ estilo.textContent=""; aplicarLogo(c); return; }
+    const saida=[];
+    folhas.forEach(f=>{ try{ regrasDoTema(f.cssRules,t,saida); }catch(e){} });
+    estilo.textContent=saida.join("\n");
+    aplicarLogo(c);
+  };
+  function temaInline(t){
+    try{
+      document.querySelectorAll("body [style]").forEach(n=>{
+        if(n.closest("#cfgAparencia")) return;
+        const atual=n.getAttribute("style")||"";
+        let orig=n.getAttribute("data-cor-orig");
+        if(orig===null){ if(!/#[0-9a-fA-F]{3}|rgb/.test(atual)) return; orig=atual; n.setAttribute("data-cor-orig",orig); }
+        else if(atual!==n.getAttribute("data-cor-aplicada")){ orig=atual; n.setAttribute("data-cor-orig",orig); }
+        const novo=t.fundo?trocarCoresTexto(orig,t):orig;
+        if(novo!==atual) n.setAttribute("style",novo);
+        n.setAttribute("data-cor-aplicada",novo);
+      });
+    }catch(e){}
+  }
+  function aplicarLogo(c){
+    document.querySelectorAll(".logo-app .mark").forEach(m=>{
+      if(c.logo){ m.style.backgroundImage="url("+c.logo+")"; m.classList.add("mark-com-logo"); }
+      else { m.style.removeProperty("background-image"); m.classList.remove("mark-com-logo"); }
+    });
+  }
+
+  /* ================= TEXTOS SEM ACENTO ================= */
+  const TROCAS=[["Configuracoes","Configurações"],["configuracoes","configurações"],["Clinicas","Clínicas"],["clinicas","clínicas"],["Clinica","Clínica"],["clinica","clínica"],["Responsavel","Responsável"],["tecnico","técnico"],["restauracao","restauração"],["usuarios","usuários"],["Usuarios","Usuários"],["Prontuario","Prontuário"],["prontuario","prontuário"],["Autorizacoes","Autorizações"],["Relatorios","Relatórios"],["Areas","Áreas"],["area","área"],["mudanca","mudança"],["sensiveis","sensíveis"],["nao","não"],["autorizacao","autorização"],["Recomendacao","Recomendação"],["COBRANCA","COBRANÇA"],["Cobranca","Cobrança"],["SITUACAO","SITUAÇÃO"],["Situacao","Situação"],["PERIODO","PERÍODO"],["Periodo","Período"],["periodo","período"],["comercial","comercial"],["automaticamente","automaticamente"],["Ultimo","Último"],["ultimo","último"]];
+  const RX=TROCAS.filter(x=>x[0]!==x[1]).map(([a,b])=>[new RegExp("(^|[^A-Za-zÀ-ÿ])"+a+"(?![A-Za-zÀ-ÿ])","g"),b]);
+  function corrigir(txt){ let v=txt; RX.forEach(([r,b])=>{ v=v.replace(r,(m,p)=>p+b); }); return v; }
+  function corrigirTextos(raiz){
+    if(!raiz) return;
+    const w=document.createTreeWalker(raiz,NodeFilter.SHOW_TEXT,null);
+    let n; while((n=w.nextNode())){ if(n.parentNode && /^(SCRIPT|STYLE|TEXTAREA)$/.test(n.parentNode.nodeName)) continue; const v=corrigir(n.nodeValue); if(v!==n.nodeValue) n.nodeValue=v; }
+    raiz.querySelectorAll("input[placeholder]").forEach(i=>{ const v=corrigir(i.placeholder); if(v!==i.placeholder) i.placeholder=v; });
+  }
+
+  /* ================= ABAS ================= */
+  const ABAS=[["clinica","🏥 Clínica"],["equipe","👥 Equipe"],["online","☁️ Online"],["backup","💾 Backup"],["plano","📋 Plano"],["aparencia","🎨 Aparência"],["admin","🛡️ Admin geral"]];
+  function abaDoFilho(c){
+    const id=c.id||"";
+    if(c.classList.contains("cfg-abas-barra")) return "todas";
+    if(id==="painelPreparacaoOnline"||id==="painelPreparacaoOnlineResumoCliente") return "online";
+    if(c.querySelector && c.querySelector("#backupResumoSistema")) return "backup";
+    if(id==="painelPlanoAssinaturaSistema") return "plano";
+    if(id==="painelAdministradorGeralSistema") return "admin";
+    if(id==="cfgAparencia") return "aparencia";
+    if(c.classList.contains("config-grid-pro")) return "equipe";
+    if(id==="msgConfig") return "clinica equipe";
+    if(c.classList.contains("config-acoes") && /salvarConfig/.test(c.innerHTML)) return "clinica equipe";
+    if(id==="painelLimpezaLocal"||id==="atalhoCadastroFuncionariosTopo") return "nenhuma";
+    return "clinica";
+  }
+  function trocarAbaConfig(aba){
+    const box=document.querySelector("#configuracoes .box"); if(!box) return;
+    if(aba==="admin" && !souDono()) aba="clinica";
+    box.setAttribute("data-aba-ativa",aba);
+    try{ sessionStorage.setItem("gepV2_cfgAba",aba); }catch(e){}
+    box.querySelectorAll(".cfg-abas-barra button").forEach(b=>b.classList.toggle("ativa",b.dataset.aba===aba));
+    if(aba==="backup"){ try{ renderResumoBackupSistema(); }catch(e){} mostrarUltimoBackup(); }
+    if(aba==="plano"){ try{ carregarPlanoClinicaOnlineSistema(false); }catch(e){} }
+    if(aba==="aparencia") renderAparencia();
+  }
+  window.trocarAbaConfigSistema=trocarAbaConfig;
+
+  function montarBarra(box){
+    let barra=box.querySelector(":scope > .cfg-abas-barra");
+    if(!barra){
+      barra=document.createElement("div"); barra.className="cfg-abas-barra";
+      barra.innerHTML=ABAS.map(([id,nome])=>`<button type="button" data-aba="${id}" onclick="trocarAbaConfigSistema('${id}')">${nome}</button>`).join("");
+      box.insertBefore(barra,box.firstChild);
+    }
+    const adm=barra.querySelector('[data-aba="admin"]'); if(adm) adm.style.display=souDono()?"":"none";
+  }
+
+  function montarDadosExtra(box){
+    if(el("cfgDadosExtra")) return;
+    const form=box.querySelector(":scope > .form-row"); if(!form) return;
+    const d=window.dadosClinicaSistema();
+    form.insertAdjacentHTML("afterend",`<section id="cfgDadosExtra" class="config-card-pro">
+      <h3>Endereço e documentos</h3>
+      <p class="muted">Aparecem no cabeçalho dos termos impressos. A cidade já entra sozinha nos termos de autorização.</p>
+      <div class="form-row cfg-extra-grid">
+        <label class="cfg-campo">Endereço<input id="cfgEndereco" placeholder="Rua, número, bairro" value="${esc(d.endereco)}"></label>
+        <label class="cfg-campo">Cidade / UF<input id="cfgCidade" placeholder="Ex.: Campinas - SP" value="${esc(d.cidade)}"></label>
+        <label class="cfg-campo">CNPJ<input id="cfgCnpj" placeholder="00.000.000/0000-00" value="${esc(d.cnpj)}"></label>
+        <label class="cfg-campo">Telefone fixo<input id="cfgTelefone" placeholder="(00) 0000-0000" value="${esc(d.telefone)}"></label>
+      </div>
+      <span id="cfgDadosStatus" class="muted"></span>
+    </section>`);
+    let t=null;
+    ["cfgEndereco","cfgCidade","cfgCnpj","cfgTelefone"].forEach(id=>el(id).addEventListener("input",()=>{
+      clearTimeout(t); t=setTimeout(()=>{
+        gravarUm("dadosClinica",{endereco:el("cfgEndereco").value.trim(),cidade:el("cfgCidade").value.trim(),cnpj:el("cfgCnpj").value.trim(),telefone:el("cfgTelefone").value.trim()});
+        el("cfgDadosStatus").innerText="Salvo ✓";
+      },500);
+    }));
+    /* rótulos nos campos principais */
+    const rot={confClinica:"Nome da clínica",confResp:"Responsável técnico",confWhats:"WhatsApp",confInsta:"Instagram"};
+    Object.keys(rot).forEach(id=>{ const i=el(id); if(i && !i.closest(".cfg-campo")){ const l=document.createElement("label"); l.className="cfg-campo"; i.parentNode.insertBefore(l,i); l.appendChild(document.createTextNode(rot[id])); l.appendChild(i); } });
+    form.classList.add("cfg-extra-grid");
+  }
+
+  function organizarEquipe(box){
+    const card=el("cardCadastroFuncionarios"); if(!card) return;
+    const h=card.querySelector("h3"); const T1="Equipe: funcionários, login e permissões"; const T2="Cada pessoa entra com o próprio e-mail e senha e vê só as áreas da função dela. Quem tiver profissão preenchida (ou a função Profissional) já aparece na agenda e nos termos.";
+    if(h && h.innerText!==T1) h.innerText=T1;
+    const pp=card.querySelector(":scope > p"); if(pp && pp.innerText!==T2) pp.innerText=T2;
+    if(h && !card.dataset.v20){
+      card.dataset.v20="1";
+      const atalhos=el("atalhoCadastroFuncionariosTopo");
+      const acoes=atalhos && atalhos.querySelector(".config-acoes");
+      if(acoes){ acoes.querySelectorAll("button").forEach(b=>{ if(/Cadastrar funcion/i.test(b.innerText)) b.remove(); }); const txt=document.createElement("div"); txt.className="cfg-atalho-titulo"; txt.innerText="Cadastro rápido por função:"; card.insertBefore(txt,card.querySelector("#configUsuariosLista")); card.insertBefore(acoes,card.querySelector("#configUsuariosLista")); }
+    }
+    const prof=el("configProfissionaisLista"); const cardProf=prof && prof.closest("section");
+    if(cardProf && !cardProf.dataset.v20){
+      cardProf.dataset.v20="1"; cardProf.id="cardProfissionaisSemLogin";
+      const grid=cardProf.parentNode; if(grid) grid.appendChild(cardProf);
+    }
+    if(cardProf){
+      const h3=cardProf.querySelector("h3"); if(h3 && h3.innerText!=="Profissionais sem login") h3.innerText="Profissionais sem login";
+      const p=cardProf.querySelector(":scope > p"); const T3="Só para quem atende na clínica mas não entra no sistema. Eles aparecem na agenda. Quem já está na equipe acima não precisa ser repetido aqui."; if(p && p.innerText!==T3) p.innerText=T3;
+    }
+  }
+
+  /* Profissionais da agenda = equipe com profissão + lista sem login */
+  function norm(x){ return String(x||"").trim().toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,""); }
+  function profissionaisDaEquipe(){
+    return [...document.querySelectorAll("#configUsuariosLista .config-linha-usuario")].map(l=>{
+      const nome=(l.querySelector(".config-user-nome")?.value||"").trim();
+      const perfil=l.querySelector(".config-user-perfil")?.value||"";
+      const profissao=(l.querySelector(".config-user-profissao")?.value||"").trim();
+      const ativo=l.querySelector('input[type="checkbox"].config-user-ativo, .config-user-ativo');
+      if(ativo && ativo.type==="checkbox" && !ativo.checked) return null;
+      if(!nome || nome.toLowerCase()==="administrador") return null;
+      if(!profissao && !/profissional/i.test(perfil)) return null;
+      return {nome:nome,cargo:profissao||"Profissional"};
+    }).filter(Boolean);
+  }
+  const coletarProfBase=window.coletarProfissionaisConfig;
+  if(typeof coletarProfBase==="function"){
+    window.coletarProfissionaisConfig=function(){
+      const manual=coletarProfBase.apply(this,arguments)||[];
+      const out=[]; const vistos=new Set();
+      profissionaisDaEquipe().concat(manual).forEach(p=>{ const k=norm(p.nome); if(k && !vistos.has(k)){ vistos.add(k); out.push(p); } });
+      return out;
+    };
+    try{ coletarProfissionaisConfig=window.coletarProfissionaisConfig; }catch(e){}
+  }
+  const renderProfBase=window.renderConfigProfissionais;
+  if(typeof renderProfBase==="function"){
+    window.renderConfigProfissionais=function(lista){
+      let nomesEquipe=new Set();
+      try{ (configSistema().usuarios||[]).forEach(u=>{ if(u && u.nome) nomesEquipe.add(norm(u.nome)); }); }catch(e){}
+      const filtrada=Array.isArray(lista)?lista.filter(p=>{ const n=typeof p==="string"?p:(p&&p.nome); return !nomesEquipe.has(norm(n)); }):lista;
+      const r=renderProfBase.call(this,filtrada&&filtrada.length?filtrada:[{nome:"",cargo:""}]);
+      return r;
+    };
+    try{ renderConfigProfissionais=window.renderConfigProfissionais; }catch(e){}
+  }
+
+  /* Online simplificado */
+  function organizarOnline(){
+    const painel=el("painelPreparacaoOnline"); if(!painel || painel.dataset.v20) return;
+    const grid=painel.querySelector(".online-central-grid"); if(!grid) return;
+    painel.dataset.v20="1";
+    const acharBotao=re=>[...grid.querySelectorAll("button")].find(b=>re.test(b.innerText.trim()));
+    const rapido=document.createElement("div"); rapido.className="cfg-online-rapido";
+    [[/^Testar conex/i,"🔌 Testar conexão","Confere se o online está respondendo"],[/^Enviar tudo/i,"⬆️ Enviar tudo para o online","Leva tudo deste computador para o online"],[/^Baixar dados completos/i,"⬇️ Baixar tudo do online","Traz tudo do online para este computador"]].forEach(([re,nome,dica])=>{
+      const orig=acharBotao(re); if(!orig) return;
+      const b=document.createElement("button"); b.type="button"; b.className="btn-main"; b.innerHTML=nome+"<small>"+dica+"</small>";
+      b.addEventListener("click",()=>orig.click()); rapido.appendChild(b);
+    });
+    const det=document.createElement("details"); det.className="cfg-avancado";
+    det.innerHTML="<summary>Avançado: salvar conexão, entrar/sair, diagnóstico e enviar ou baixar cada parte separada</summary>";
+    grid.parentNode.insertBefore(rapido,grid); grid.parentNode.insertBefore(det,grid); det.appendChild(grid);
+    const p=painel.querySelector("p"); if(p) p.innerText="O sistema já baixa tudo sozinho quando alguém entra. Use os botões abaixo só quando quiser conferir ou forçar o envio.";
+  }
+
+  /* Backup com data */
+  function chaveUltimoBackup(){ return "ultimoBackupInfo"; }
+  function mostrarUltimoBackup(){
+    const area=el("backupResumoSistema"); if(!area) return;
+    let info=el("cfgUltimoBackup");
+    if(!info){ info=document.createElement("div"); info.id="cfgUltimoBackup"; area.parentNode.insertBefore(info,area); }
+    const u=lerUm(chaveUltimoBackup());
+    if(!u.data){ info.className="cfg-backup-info alerta"; info.innerHTML="⚠️ <b>Nenhum backup baixado ainda neste computador.</b> Clique em “Baixar backup completo agora” e guarde o arquivo em um lugar seguro."; return; }
+    const d=new Date(u.data); const dias=Math.floor((Date.now()-d.getTime())/86400000);
+    const quando=dias<=0?"hoje":(dias===1?"ontem":"há "+dias+" dias");
+    const hora=d.toLocaleDateString("pt-BR")+" às "+d.toLocaleTimeString("pt-BR",{hour:"2-digit",minute:"2-digit"});
+    info.className="cfg-backup-info"+(dias>7?" alerta":" ok");
+    info.innerHTML=(dias>7?"⚠️ ":"✅ ")+"<b>Último backup: "+quando+"</b> ("+hora+")."+(dias>7?" Já passou de 7 dias, é bom baixar um novo.":"");
+  }
+  const exportarBase=window.exportarBackupSistema;
+  if(typeof exportarBase==="function"){
+    window.exportarBackupSistema=function(){
+      const r=exportarBase.apply(this,arguments);
+      try{ set(chaveUltimoBackup(),[{data:new Date().toISOString()}]); mostrarUltimoBackup(); }catch(e){}
+      return r;
+    };
+    try{ exportarBackupSistema=window.exportarBackupSistema; }catch(e){}
+  }
+
+  /* Plano: só o dono do sistema edita */
+  function organizarPlano(){
+    const adm=el("planoAdminClinicaSistema");
+    if(adm){ if(souDono()) adm.style.removeProperty("display"); else adm.style.setProperty("display","none","important"); }
+    const p=document.querySelector("#painelPlanoAssinaturaSistema > p");
+    if(p && !souDono()) p.innerText="Situação do plano desta clínica. Para mudar de plano ou renovar, fale com o suporte do sistema.";
+  }
+
+  /* Aparência */
+  function montarAparencia(box){
+    if(el("cfgAparencia")) return;
+    const sec=document.createElement("section"); sec.id="cfgAparencia"; sec.className="config-card-pro";
+    box.appendChild(sec); renderAparencia();
+  }
+  function renderAparencia(){
+    const sec=el("cfgAparencia"); if(!sec) return;
+    const c=window.temaClinicaSistema(); const atual=c.cor?"cor":(c.id||"rose");
+    sec.innerHTML=`<h3>Cores e logo da clínica</h3>
+      <p class="muted">Escolha as cores do sistema. Vale para todos os computadores e celulares desta clínica.</p>
+      <div class="cfg-temas">${TEMAS.map(t=>`<button type="button" class="cfg-tema ${atual===t.id?"ativo":""}" onclick="escolherTemaClinicaSistema('${t.id}')"><span class="cfg-tema-cores">${t.amostra.map(x=>`<i style="background:${x}"></i>`).join("")}</span>${esc(t.nome)}</button>`).join("")}</div>
+      <div class="cfg-tema-cor">
+        <label class="cfg-campo">Ou use a cor da sua marca<span class="cfg-cor-linha"><input type="color" id="cfgCorMarca" value="${esc(c.cor||"#b8893b")}"><button type="button" class="btn-light" onclick="escolherCorClinicaSistema()">Usar esta cor</button></span></label>
+        <small class="muted">O sistema monta os tons claros e escuros sozinho, para o texto continuar fácil de ler.</small>
+      </div>
+      <h3 style="margin-top:18px">Logo da clínica</h3>
+      <p class="muted">Aparece no menu e no topo dos termos impressos. Use uma imagem quadrada (PNG ou JPG).</p>
+      <div class="cfg-logo-linha">
+        <div class="cfg-logo-previa">${c.logo?`<img src="${c.logo}" alt="Logo">`:"Sem logo"}</div>
+        <label class="btn-light cfg-logo-botao">Escolher imagem<input type="file" accept="image/*" style="display:none" onchange="enviarLogoClinicaSistema(this)"></label>
+        ${c.logo?`<button type="button" class="btn-light" onclick="removerLogoClinicaSistema()">Remover logo</button>`:""}
+      </div>
+      <div id="cfgAparenciaStatus" class="msg"></div>`;
+  }
+  function salvarTema(novo){
+    const c=Object.assign({},window.temaClinicaSistema(),novo);
+    gravarUm("temaClinica",c);
+    window.aplicarTemaClinicaSistema(true); renderAparencia();
+    const s=el("cfgAparenciaStatus"); if(s) s.innerText="Salvo ✓ As outras telas e aparelhos da clínica ficam iguais.";
+  }
+  window.escolherTemaClinicaSistema=function(id){ salvarTema({id:id,cor:""}); };
+  window.escolherCorClinicaSistema=function(){ const v=el("cfgCorMarca")?.value; if(v) salvarTema({cor:v,id:"cor"}); };
+  window.removerLogoClinicaSistema=function(){ salvarTema({logo:""}); };
+  window.enviarLogoClinicaSistema=function(input){
+    const f=input.files&&input.files[0]; if(!f) return;
+    const r=new FileReader();
+    r.onload=()=>{ const img=new Image(); img.onload=()=>{
+      const max=320; const k=Math.min(1,max/Math.max(img.width,img.height));
+      const cv=document.createElement("canvas"); cv.width=Math.round(img.width*k); cv.height=Math.round(img.height*k);
+      cv.getContext("2d").drawImage(img,0,0,cv.width,cv.height);
+      let url=cv.toDataURL("image/png"); if(url.length>180000) url=cv.toDataURL("image/jpeg",.85);
+      salvarTema({logo:url});
+    }; img.src=r.result; };
+    r.readAsDataURL(f);
+  };
+
+  /* Cabeçalho com logo nos termos impressos */
+  function cabecalhoImpressao(){
+    const c=window.temaClinicaSistema(); const d=window.dadosClinicaSistema(); let conf={}; try{ conf=configSistema()||{}; }catch(e){}
+    const linha=[d.endereco,d.cidade].filter(Boolean).join(" - ");
+    const contato=[conf.whats?("WhatsApp "+conf.whats):"",d.telefone,d.cnpj?("CNPJ "+d.cnpj):""].filter(Boolean).join(" · ");
+    if(!c.logo && !conf.clinica && !linha) return "";
+    return `<div style="display:flex;align-items:center;gap:14px;border-bottom:2px solid #ddd;padding-bottom:10px;margin-bottom:14px;white-space:normal">${c.logo?`<img src="${c.logo}" style="width:64px;height:64px;object-fit:contain">`:""}<div><div style="font-size:18px;font-weight:bold">${esc(conf.clinica||"")}</div><div style="font-size:12px;color:#555">${esc(linha)}</div><div style="font-size:12px;color:#555">${esc(contato)}</div></div></div>`;
+  }
+  function comCabecalho(nome){
+    const base=window[nome]; if(typeof base!=="function") return;
+    window[nome]=function(){
+      const abrir=window.open;
+      window.open=function(){
+        const w=abrir.apply(window,arguments);
+        try{ const dw=w.document.write.bind(w.document); let feito=false; w.document.write=function(h){ if(!feito && typeof h==="string" && /<body[^>]*>/i.test(h)){ const cab=cabecalhoImpressao(); if(cab){ h=h.replace(/<body[^>]*>/i,m=>m+cab); } feito=true; } return dw(h); }; }catch(e){}
+        return w;
+      };
+      try{ return base.apply(this,arguments); } finally { window.open=abrir; }
+    };
+    try{ if(nome==="imprimirTermo") imprimirTermo=window[nome]; if(nome==="imprimirAutorizacaoSalva") imprimirAutorizacaoSalva=window[nome]; }catch(e){}
+  }
+  comCabecalho("imprimirTermo"); comCabecalho("imprimirAutorizacaoSalva");
+
+  /* ================= ORGANIZADOR ================= */
+  let observador=null, agendado=null;
+  function organizar(){
+    const box=document.querySelector("#configuracoes .box"); if(!box) return;
+    if(observador) observador.disconnect();
+    try{
+      montarBarra(box); montarDadosExtra(box); montarAparencia(box);
+      organizarEquipe(box); organizarOnline(); organizarPlano();
+      const h2=box.querySelector(":scope > h2"); if(h2) h2.innerText="Configurações da clínica";
+      [...box.children].forEach(c=>{ const a=abaDoFilho(c); if(c.getAttribute("data-cfgaba")!==a) c.setAttribute("data-cfgaba",a); });
+      const taxas=el("cfgTaxasMaquininha"); if(taxas) taxas.setAttribute("data-cfgaba","clinica");
+      corrigirTextos(el("configuracoes"));
+      let aba=box.getAttribute("data-aba-ativa");
+      if(!aba){ try{ aba=sessionStorage.getItem("gepV2_cfgAba"); }catch(e){} trocarAbaConfig(aba||"clinica"); }
+      else if(aba==="admin" && !souDono()) trocarAbaConfig("clinica");
+    }catch(e){ console.warn("Organizar configurações:",e); }
+    if(observador) observador.observe(el("configuracoes"),{childList:true,subtree:true});
+  }
+  window.organizarConfiguracoesSistema=organizar;
+  function agendar(){ if(agendado) clearTimeout(agendado); agendado=setTimeout(organizar,60); }
+  function iniciarObservador(){
+    const tela=el("configuracoes"); if(!tela || observador) return;
+    observador=new MutationObserver(agendar);
+    observador.observe(tela,{childList:true,subtree:true});
+  }
+  const renderBase=window.renderConfig;
+  if(typeof renderBase==="function"){
+    window.renderConfig=function(){ const r=renderBase.apply(this,arguments); try{ organizar(); }catch(e){} return r; };
+    try{ renderConfig=window.renderConfig; }catch(e){}
+  }
+  const abrirBase=window.abrirTela;
+  if(typeof abrirBase==="function"){
+    window.abrirTela=function(id){
+      const r=abrirBase.apply(this,arguments);
+      try{
+        if(id==="configuracoes"){ iniciarObservador(); organizar(); }
+        if(id==="autorizacoes"){ const cid=el("autCidade"); const d=window.dadosClinicaSistema(); if(cid && !cid.value && d.cidade){ cid.value=d.cidade; try{ cid.dispatchEvent(new Event("input")); }catch(e){} } }
+        window.aplicarTemaClinicaSistema(false);
+      }catch(e){}
+      return r;
+    };
+    try{ abrirTela=window.abrirTela; }catch(e){}
+  }
+  const sincBase=window.sincronizarAoEntrarSistema;
+  if(typeof sincBase==="function"){
+    window.sincronizarAoEntrarSistema=async function(){
+      try{ window.aplicarTemaClinicaSistema(true); }catch(e){}
+      const r=await sincBase.apply(this,arguments);
+      try{ window.aplicarTemaClinicaSistema(true); }catch(e){}
+      return r;
+    };
+  }
+  window.addEventListener("gepConfigOnlineBaixada",()=>{ try{ window.aplicarTemaClinicaSistema(true); if(el("cfgAparencia")) renderAparencia(); }catch(e){} });
+  try{ window.aplicarTemaClinicaSistema(true); }catch(e){}
+  setTimeout(()=>{ try{ window.aplicarTemaClinicaSistema(false); }catch(e){} },1500);
+  /* estilos que outras telas colocam depois também recebem as cores */
+  let tTema=null;
+  try{
+    const obsEstilos=new MutationObserver(lista=>{
+      const novo=lista.some(m=>[...m.addedNodes].some(n=>(n.nodeName==="STYLE"||n.nodeName==="LINK") && n.id!=="temaClinicaCss"));
+      if(novo){ clearTimeout(tTema); tTema=setTimeout(()=>{ try{ window.aplicarTemaClinicaSistema(false); }catch(e){} },80); }
+    });
+    obsEstilos.observe(document.head,{childList:true}); obsEstilos.observe(document.body,{childList:true,subtree:true});
+  }catch(e){}
 })();
 </script>
 </body>

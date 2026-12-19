@@ -17681,6 +17681,318 @@ document.addEventListener("DOMContentLoaded",function(){
   try{ preencherTermoAutomatico=window.preencherTermoAutomatico; }catch(e){}
 })();
 </script>
+<style>
+/* Mapa Botox: melhorias (dez/2026) */
+#btnInstalarAppSistema{left:18px!important;right:auto!important;bottom:14px!important;padding:9px 14px!important;font-size:13px!important}
+@media (max-width:900px){#btnInstalarAppSistema{left:auto!important;right:12px!important;bottom:12px!important}}
+.botox-ferramentas{display:flex;flex-direction:column;gap:10px;margin:6px 0 14px}
+.botox-linha-ferr{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.botox-linha-ferr .rotulo{font-weight:700;color:var(--gold);margin-right:4px}
+.botox-chip{border:1px solid #e6d3b3;background:#fff8f2;color:#8a6a3b;border-radius:999px;padding:7px 12px;font-size:13px;cursor:pointer}
+.botox-chip:hover{background:#f6e6d2}
+.botox-dose-rapida{display:flex;gap:4px;flex-wrap:wrap;margin-top:6px}
+.botox-dose-rapida button{border:1px solid #e6d3b3;background:#fff;border-radius:8px;padding:4px 8px;font-size:12px;cursor:pointer}
+.botox-dose-rapida button.ativo{background:#c99a5b;color:#fff;border-color:#c99a5b}
+.botox-aviso-marca{background:#fff4e0;border:1px solid #f0c98a;border-radius:12px;padding:10px 12px;font-size:14px;color:#7a5418}
+.botox-anterior{background:#fffaf5;border:1px solid #eedcc6;border-radius:14px;padding:12px 14px;margin:0 0 14px}
+.botox-anterior h4{margin:0 0 6px;color:var(--gold)}
+.botox-anterior ul{margin:6px 0 8px 18px;padding:0;font-size:14px}
+.botox-passo{font-weight:700;color:var(--gold);margin:14px 0 6px}
+#botoxListaPontos .botox-list-item{display:grid!important;grid-template-columns:1fr 90px auto;gap:6px;padding:8px 10px!important;align-items:center}
+#botoxListaPontos .botox-list-item > input:first-child{grid-column:1 / -1;font-weight:600}
+#botoxListaPontos .botox-dose-rapida{grid-column:1 / -1;margin-top:0}
+#mapaBotox .hero-grid > div:first-child{position:sticky;top:14px;align-self:start}
+.botox-campo-rotulo{display:block;font-size:12px;color:#8a6a3b;margin:0 0 3px 4px}
+</style>
+<script>
+(function(){
+  /* ---------- 1. Região automática pelo local do clique ---------- */
+  function lado(x){ return x<50 ? " – lado direito" : " – lado esquerdo"; }
+  function regiaoBotoxPorPosicao(x,y){
+    if(y<37 && x>=22 && x<=78) return "Frontal (testa)";
+    if(y>=37 && y<45){
+      if(x>=46 && x<=54) return "Prócero (glabela)";
+      if((x>=36 && x<46) || (x>54 && x<=64)) return "Corrugador (glabela)"+lado(x);
+      if((x>=25 && x<36) || (x>64 && x<=75)) return "Cauda da sobrancelha"+lado(x);
+    }
+    if(y>=42 && y<56 && (x<31 || x>69)) return "Orbicular dos olhos (pés de galinha)"+lado(x);
+    if(y>=48 && y<62 && x>=41 && x<=59) return "Nasal (bunny lines)";
+    if(y>=62 && y<70 && x>=38 && x<=62) return "Levantador do lábio (sorriso gengival)"+lado(x);
+    if(y>=70 && y<78 && x>=38 && x<=62) return "Orbicular da boca (código de barras)";
+    if(y>=76 && y<88 && ((x>=28 && x<40) || (x>60 && x<=72))) return "Depressor do ângulo da boca"+lado(x);
+    if(y>=84 && x>=40 && x<=60) return "Mentual (queixo)";
+    if(y>=62 && y<95 && (x<32 || x>68)) return "Masseter"+lado(x);
+    return "";
+  }
+  window.regiaoBotoxPorPosicao=regiaoBotoxPorPosicao;
+
+  const adicionarBase=window.adicionarPontoBotox;
+  window.adicionarPontoBotox=function(event){
+    const antes=botoxPontos.length;
+    adicionarBase.apply(this,arguments);
+    if(botoxPontos.length>antes){
+      const p=botoxPontos[botoxPontos.length-1];
+      const nome=regiaoBotoxPorPosicao(p.x,p.y);
+      if(nome) p.regiao=nome;
+      renderBotoxPontos();
+    }
+  };
+  try{ adicionarPontoBotox=window.adicionarPontoBotox; }catch(e){}
+
+  /* ---------- 2. Lista de pontos com doses rápidas ---------- */
+  const DOSES=[1,2,2.5,4,5,10];
+  window.renderBotoxPontos=function(){
+    const dots=document.getElementById("botoxDots");
+    const lista=document.getElementById("botoxListaPontos");
+    if(!dots || !lista) return;
+    renderBotoxDots();
+    lista.innerHTML=botoxPontos.map(function(p,i){
+      const u=Number(p.unidades||0);
+      return '<div class="item botox-list-item" style="flex-wrap:wrap">'+
+        '<input value="'+escapeHtmlAttr(p.regiao||"")+'" onchange="botoxPontos['+i+'].regiao=this.value;renderBotoxDots()">'+
+        '<input type="number" min="0" step="0.5" value="'+(u||"")+'" placeholder="Unid." oninput="atualizarUnidadeBotox('+i+', this.value)">'+
+        '<button class="btn-light" onclick="removerPontoBotox('+i+')">Remover</button>'+
+        '<div class="botox-dose-rapida" style="width:100%">'+DOSES.map(function(d){
+          return '<button type="button" class="'+(u===d?"ativo":"")+'" onclick="atualizarUnidadeBotox('+i+','+d+');renderBotoxPontos()">'+String(d).replace(".",",")+' U</button>';
+        }).join("")+'</div>'+
+      '</div>';
+    }).join("") || "<div class='item'>Clique na imagem ou escolha um protocolo para marcar os pontos.</div>";
+    calcBotox();
+  };
+  try{ renderBotoxPontos=window.renderBotoxPontos; }catch(e){}
+
+  window.aplicarMesmaDoseBotox=function(){
+    const v=Number(String(document.getElementById("botDoseTodos")?.value||"").replace(",","."));
+    if(!v || v<=0){ alert("Digite a dose em unidades."); return; }
+    botoxPontos.forEach(function(p){ p.unidades=v; });
+    renderBotoxPontos();
+  };
+
+  /* ---------- 3. Protocolos prontos ---------- */
+  /* Doses de referência só onde a bula do Botox® traz padrão (glabela, testa e pés de galinha).
+     Nos demais, os pontos entram sem dose para a profissional definir. */
+  const PROTOCOLOS={
+    "Glabela":[[50,41,4],[41,40,4],[37,38.5,4],[59,40,4],[63,38.5,4]],
+    "Testa (frontal)":[[50,24,4],[38,27,4],[62,27,4],[43,18,4],[57,18,4]],
+    "Pés de galinha":[[27,45,4],[25,49,4],[27,54,4],[73,45,4],[75,49,4],[73,54,4]],
+    "Bunny lines":[[45,52,0],[55,52,0]],
+    "Sorriso gengival":[[44,65,0],[56,65,0]],
+    "Mento":[[46,90,0],[54,90,0]],
+    "DAO (canto da boca)":[[35,82,0],[65,82,0]],
+    "Masseter":[[24,72,0],[22,78,0],[26,84,0],[76,72,0],[78,78,0],[74,84,0]]
+  };
+  window.aplicarProtocoloBotox=function(nome){
+    const pts=PROTOCOLOS[nome]; if(!pts) return;
+    pts.forEach(function(c,i){
+      let reg=regiaoBotoxPorPosicao(c[0],c[1]) || nome;
+      if(nome==="Pés de galinha") reg="Orbicular dos olhos (pés de galinha)"+lado(c[0]);
+      if(nome==="Masseter") reg="Masseter"+lado(c[0]);
+      botoxPontos.push({id:Date.now()+i,x:c[0],y:c[1],regiao:reg,unidades:c[2]});
+    });
+    renderBotoxPontos();
+  };
+
+  /* ---------- 4. Diluição -> unidades por ml ---------- */
+  window.calcularDiluicaoBotox=function(){
+    const uf=Number(String(document.getElementById("botUFrasco")?.value||"").replace(",","."));
+    const ml=Number(String(document.getElementById("botMlDiluente")?.value||"").replace(",","."));
+    const campo=document.getElementById("botUnidadesMl");
+    if(uf>0 && ml>0 && campo){ campo.value=String(Math.round((uf/ml)*100)/100); }
+    calcBotox();
+  };
+
+  /* ---------- 5. Marca, lote e validade ---------- */
+  const MARCAS=["Botox® (Allergan)","Dysport® (Ipsen)","Xeomin® (Merz)","Botulift® (Medytox)","Prosigne® (Lanzhou)","Nabota® (Daewoong)","Relatox® (Microgen)","Outra"];
+  window.escolherMarcaBotox=function(){
+    const sel=document.getElementById("botMarca");
+    const prod=document.getElementById("botProduto");
+    const aviso=document.getElementById("botAvisoMarca");
+    const v=sel?sel.value:"";
+    if(prod){
+      if(v==="Outra"){ prod.style.display=""; prod.value=""; prod.placeholder="Nome do produto"; prod.focus(); }
+      else { prod.style.display="none"; prod.value=v; }
+    }
+    if(aviso){
+      aviso.style.display=/dysport/i.test(v)?"":"none";
+    }
+  };
+
+  /* ---------- 6. Última aplicação do paciente ---------- */
+  function pacienteMapa(){ return (document.getElementById("botPaciente")?.value||"").trim(); }
+  function ultimoMapaDoPaciente(nome){
+    if(!nome) return null;
+    const lista=(get("botox")||[]).filter(function(m){ return String(m.paciente||"")===nome; });
+    lista.sort(function(a,b){ return String(b.data||"").localeCompare(String(a.data||"")) || (Number(b.id||0)-Number(a.id||0)); });
+    return lista[0]||null;
+  }
+  function dataBR(iso){ const m=String(iso||"").match(/^(\d{4})-(\d{2})-(\d{2})/); return m? m[3]+"/"+m[2]+"/"+m[1] : String(iso||"-"); }
+  function renderUltimaAplicacaoBotox(){
+    const area=document.getElementById("botAnterior"); if(!area) return;
+    const m=ultimoMapaDoPaciente(pacienteMapa());
+    if(!m){ area.innerHTML=pacienteMapa()?'<h4>Última aplicação</h4><div class="muted">Nenhuma aplicação anterior registrada para este paciente.</div>':""; area.style.display=pacienteMapa()?"":"none"; return; }
+    const pts=(m.pontos||[]).filter(function(p){ return Number(p.unidades||0)>0 || p.regiao; });
+    area.style.display="";
+    area.innerHTML='<h4>Última aplicação: '+escapeHtmlText(dataBR(m.data))+'</h4>'+
+      '<div>'+escapeHtmlText(m.produto||"Produto não informado")+(m.lote?' · Lote '+escapeHtmlText(m.lote):'')+' · <b>Total '+escapeHtmlText(String(m.total||0).replace(".",","))+' U</b></div>'+
+      '<ul>'+pts.map(function(p){ return '<li>'+escapeHtmlText(p.regiao||"Ponto")+': '+escapeHtmlText(String(p.unidades||0).replace(".",","))+' U</li>'; }).join("")+'</ul>'+
+      '<button type="button" class="btn-light" onclick="repetirUltimaAplicacaoBotox()">Repetir os pontos da última aplicação</button>';
+  }
+  window.renderUltimaAplicacaoBotox=renderUltimaAplicacaoBotox;
+  window.repetirUltimaAplicacaoBotox=function(){
+    const m=ultimoMapaDoPaciente(pacienteMapa()); if(!m) return;
+    if(botoxPontos.length && !confirm("Substituir os pontos marcados agora pelos da última aplicação?")) return;
+    botoxPontos=(m.pontos||[]).map(function(p,i){ return {...p,id:Date.now()+i}; });
+    renderBotoxPontos();
+  };
+  const selecionarBase=window.selecionarPacienteMapaBotoxPro;
+  if(typeof selecionarBase==="function"){
+    window.selecionarPacienteMapaBotoxPro=function(){
+      const r=selecionarBase.apply(this,arguments);
+      try{ renderUltimaAplicacaoBotox(); }catch(e){}
+      return r;
+    };
+    try{ selecionarPacienteMapaBotoxPro=window.selecionarPacienteMapaBotoxPro; }catch(e){}
+  }
+
+  /* Guarda marca e validade junto com o mapa salvo */
+  const salvarBase=window.salvarMapaBotox;
+  window.salvarMapaBotox=function(){
+    const antes=(get("botox")||[]).length;
+    const validade=document.getElementById("botValidade")?.value||"";
+    const marca=document.getElementById("botMarca")?.value||"";
+    const prof=profissionalMapaSelecionado();
+    const r=salvarBase.apply(this,arguments);
+    try{
+      const lista=get("botox")||[];
+      if(lista.length>antes){
+        const ult=lista[lista.length-1];
+        ult.validade=validade; ult.marca=marca;
+        if(prof){ ult.profissional=prof.nome; ult.profissao=prof.profissao||""; ult.registro=prof.registro||""; }
+        set("botox",lista);
+      }
+      renderUltimaAplicacaoBotox();
+    }catch(e){ console.warn("Validade do mapa:",e); }
+    return r;
+  };
+  try{ salvarMapaBotox=window.salvarMapaBotox; }catch(e){}
+
+  /* ---------- 7. Imprimir / PDF do mapa ---------- */
+  function listaProfissionaisMapa(){
+    let usuarios=[]; let regs=[];
+    try{ usuarios=(configSistemaSeguro().usuarios||[]).filter(function(u){ return u && u.ativo!==false && (u.nome||u.email); }); }catch(e){}
+    try{ regs=get("profissionaisTermo")||[]; }catch(e){}
+    const visto={}; const out=[];
+    usuarios.forEach(function(u){ const em=String(u.email||"").toLowerCase(); const r=regs.find(function(x){ return String(x.email||"").toLowerCase()===em; })||{}; const k=em||u.nome; if(visto[k]) return; visto[k]=1; out.push({nome:r.nome||u.nome||u.email,profissao:r.profissao||"",registro:r.registro||""}); });
+    regs.forEach(function(r){ const em=String(r.email||"").toLowerCase(); if(!visto[em]){ visto[em]=1; out.push(r); } });
+    return out;
+  }
+  function profissionalMapaSelecionado(){
+    const sel=document.getElementById("botProfissional");
+    return sel && sel.__lista ? sel.__lista[Number(sel.value)] || null : null;
+  }
+  window.imprimirMapaBotox=function(){
+    if(!botoxPontos.length){ alert("Marque os pontos antes de imprimir."); return; }
+    const img=document.querySelector("#botoxMapReal img");
+    const paciente=pacienteMapa()||"________________";
+    const data=dataBR(document.getElementById("botData")?.value||"");
+    const produto=document.getElementById("botProduto")?.value||"";
+    const lote=document.getElementById("botLote")?.value||"";
+    const validade=dataBR(document.getElementById("botValidade")?.value||"");
+    const total=botoxPontos.reduce(function(s,p){ return s+Number(p.unidades||0); },0);
+    const ml=document.getElementById("botMlUsado")?.value||"";
+    const prof=profissionalMapaSelecionado();
+    let clinica=""; try{ clinica=configSistemaSeguro().clinica||""; }catch(e){}
+    const dots=botoxPontos.map(function(p,i){ return '<div class="d" style="left:'+p.x+'%;top:'+p.y+'%">'+(i+1)+'</div>'; }).join("");
+    const linhas=botoxPontos.map(function(p,i){ return '<tr><td>'+(i+1)+'</td><td>'+escapeHtmlText(p.regiao||"")+'</td><td style="text-align:right">'+escapeHtmlText(String(p.unidades||0).replace(".",","))+' U</td></tr>'; }).join("");
+    const w=window.open("","_blank");
+    if(!w){ alert("Libere as janelas pop-up para imprimir o mapa."); return; }
+    w.document.write('<!doctype html><html><head><meta charset="utf-8"><title>Mapa de toxina botulínica - '+escapeHtmlText(paciente)+'</title><style>'+
+      'body{font-family:Arial,sans-serif;color:#333;margin:24px}h1{font-size:20px;margin:0 0 4px;color:#8a6a3b}.sub{color:#777;margin-bottom:14px}'+
+      '.grid{display:flex;gap:22px;align-items:flex-start}.mapa{position:relative;width:340px;flex:none}.mapa img{width:100%;display:block}'+
+      '.d{position:absolute;transform:translate(-50%,-50%);width:20px;height:20px;border-radius:50%;background:#b8893b;color:#fff;font-size:11px;font-weight:700;display:flex;align-items:center;justify-content:center;border:2px solid #fff}'+
+      'table{border-collapse:collapse;width:100%;font-size:13px}td,th{border-bottom:1px solid #ddd;padding:5px 6px;text-align:left}'+
+      '.dados{font-size:13px;line-height:1.6;margin-bottom:10px}.ass{display:flex;gap:40px;margin-top:60px}.ass div{flex:1;border-top:1px solid #333;padding-top:6px;font-size:12px;text-align:center}'+
+      '@media print{body{margin:10mm}}</style></head><body>'+
+      '<h1>Mapa de aplicação de toxina botulínica</h1><div class="sub">'+escapeHtmlText(clinica)+'</div>'+
+      '<div class="dados"><b>Paciente:</b> '+escapeHtmlText(paciente)+' &nbsp; <b>Data:</b> '+escapeHtmlText(data)+'<br>'+
+      '<b>Produto:</b> '+escapeHtmlText(produto||"-")+' &nbsp; <b>Lote:</b> '+escapeHtmlText(lote||"-")+' &nbsp; <b>Validade:</b> '+escapeHtmlText(validade||"-")+'<br>'+
+      '<b>Total:</b> '+escapeHtmlText(String(total).replace(".",","))+' U'+(ml?' &nbsp; <b>Volume:</b> '+escapeHtmlText(ml):'')+'</div>'+
+      '<div class="grid"><div class="mapa"><img src="'+(img?img.src:"")+'">'+dots+'</div>'+
+      '<table><tr><th>#</th><th>Região</th><th style="text-align:right">Dose</th></tr>'+linhas+'<tr><th></th><th>Total</th><th style="text-align:right">'+escapeHtmlText(String(total).replace(".",","))+' U</th></tr></table></div>'+
+      '<div class="ass"><div>Assinatura do paciente<br>'+escapeHtmlText(paciente)+'</div><div>Assinatura do profissional<br>'+escapeHtmlText(prof?((prof.profissao?prof.profissao+" ":"")+prof.nome+(prof.registro?" — "+prof.registro:"")):"")+'</div></div>'+
+      '<script>window.onload=function(){setTimeout(function(){window.print();},300);}<\/script></body></html>');
+    w.document.close();
+  };
+
+  /* ---------- 8. Tela organizada ---------- */
+  function organizarMapaBotox(){
+    const tela=document.getElementById("mapaBotox"); if(!tela) return;
+    const box=tela.querySelector(".box"); if(!box) return;
+    const help=box.querySelector(".botox-help"); if(help) help.style.display="none";
+    const busca=box.querySelector(".mapa-botox-busca-paciente");
+    if(busca){
+      busca.querySelectorAll("p,.prontuario-kicker").forEach(function(el){ el.style.display="none"; });
+      const h=busca.querySelector("h3"); if(h) h.textContent="1. Paciente";
+      const campo=document.getElementById("buscaMapaBotoxPaciente"); if(campo) campo.placeholder="Localizar paciente (nome, CPF ou telefone)";
+    }
+    const selPac=document.getElementById("botPaciente"); if(selPac) selPac.style.display="none";
+    const linha1=document.getElementById("botData")?.closest(".form-row");
+    if(linha1 && !document.getElementById("botMarca")){
+      linha1.insertAdjacentHTML("beforebegin",'<div class="botox-passo">2. Produto e aplicação</div>');
+      const prod=document.getElementById("botProduto");
+      prod.insertAdjacentHTML("beforebegin",'<select id="botMarca" onchange="escolherMarcaBotox()"><option value="">Marca da toxina</option>'+MARCAS.map(function(m){ return '<option>'+m+'</option>'; }).join("")+'</select>');
+      prod.style.display="none";
+      document.getElementById("botLote").insertAdjacentHTML("afterend",'<input id="botValidade" type="date" title="Validade do produto">');
+      linha1.insertAdjacentHTML("afterend",'<div id="botAvisoMarca" class="botox-aviso-marca" style="display:none">Atenção: as unidades do Dysport® não equivalem às do Botox®, Xeomin® e similares. Use as doses próprias do Dysport® e não converta automaticamente.</div>');
+    }
+    const linha2=document.getElementById("botUnidadesMl")?.closest(".form-row");
+    if(linha2 && !document.getElementById("botUFrasco")){
+      linha2.insertAdjacentHTML("beforebegin",'<div class="form-row"><label style="flex:1"><span class="botox-campo-rotulo">Unidades do frasco</span><input id="botUFrasco" type="number" min="0" step="1" placeholder="ex.: 100" oninput="calcularDiluicaoBotox()" style="width:100%"></label><label style="flex:1"><span class="botox-campo-rotulo">Ml de soro na diluição</span><input id="botMlDiluente" type="number" min="0" step="0.1" placeholder="ex.: 2,5" oninput="calcularDiluicaoBotox()" style="width:100%"></label><select id="botProfissional"></select></div>');
+      const um=document.getElementById("botUnidadesMl"); if(um) um.placeholder="Unidades por ml (calculado)";
+    }
+    const sp=document.getElementById("botProfissional");
+    if(sp){
+      const lista=listaProfissionaisMapa(); sp.__lista=lista;
+      const atual=sp.value;
+      sp.innerHTML='<option value="">Profissional responsável</option>'+lista.map(function(p,i){ return '<option value="'+i+'">'+escapeHtmlText(p.nome+(p.registro?" ("+p.registro+")":""))+'</option>'; }).join("");
+      if(atual) sp.value=atual;
+    }
+    const hero=box.querySelector(".hero-grid");
+    if(hero && !document.getElementById("botFerramentas")){
+      hero.insertAdjacentHTML("beforebegin",
+        '<div id="botAnterior" class="botox-anterior" style="display:none"></div>'+
+        '<div class="botox-passo">3. Pontos de aplicação</div>'+
+        '<div id="botFerramentas" class="botox-ferramentas">'+
+          '<div class="botox-linha-ferr"><span class="rotulo">Protocolos:</span>'+Object.keys(PROTOCOLOS).map(function(n){ return '<button type="button" class="botox-chip" onclick="aplicarProtocoloBotox(\''+n.replace(/'/g,"\\'")+'\')">+ '+n+'</button>'; }).join("")+'</div>'+
+          '<div class="botox-linha-ferr"><span class="rotulo">Mesma dose em todos:</span><input id="botDoseTodos" type="number" min="0" step="0.5" placeholder="U" style="width:90px"><button type="button" class="btn-light" onclick="aplicarMesmaDoseBotox()">Aplicar</button>'+
+          '<small class="muted">Doses dos protocolos de glabela, testa e pés de galinha são de referência para Botox®; nos demais, defina a dose. Ajuste sempre conforme avaliação e marca.</small></div>'+
+        '</div>');
+    }
+    const acoes=box.querySelector('button[onclick="salvarMapaBotox()"]')?.parentElement;
+    if(acoes && !document.getElementById("btnImprimirMapaBotox")){
+      acoes.insertAdjacentHTML("beforeend",'<button id="btnImprimirMapaBotox" class="btn-light" type="button" onclick="imprimirMapaBotox()">Imprimir / PDF</button>');
+    }
+    const fixo=document.getElementById("avisoMapaBotoxPaciente");
+    if(fixo && selPac && selPac.value && !fixo.textContent.trim()) fixo.textContent="Paciente selecionado: "+selPac.value;
+    renderUltimaAplicacaoBotox();
+  }
+  window.organizarMapaBotox=organizarMapaBotox;
+  const montarBase=window.montarMapa;
+  window.montarMapa=function(){
+    const r=montarBase.apply(this,arguments);
+    try{ organizarMapaBotox(); }catch(e){ console.warn("Organizar mapa:",e); }
+    return r;
+  };
+  try{ montarMapa=window.montarMapa; }catch(e){}
+  const abrirTelaBaseBotox=window.abrirTela;
+  window.abrirTela=function(id,b){
+    const r=abrirTelaBaseBotox.apply(this,arguments);
+    if(id==="mapaBotox") setTimeout(function(){ try{ organizarMapaBotox(); renderBotoxPontos(); }catch(e){} },150);
+    return r;
+  };
+  try{ abrirTela=window.abrirTela; }catch(e){}
+})();
+</script>
 </body>
 </html>
 

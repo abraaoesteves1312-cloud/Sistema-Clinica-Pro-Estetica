@@ -2890,7 +2890,7 @@ body > #resultadoPacientes{
             <button class="btn-main" id="finSalvarBtn" onclick="salvarLancamentoFinanceiroPro()">Salvar lançamento</button>
             <button class="btn-light" id="finCancelarEdicaoBtn" style="display:none" onclick="cancelarEdicaoFinanceiroPro()">Cancelar edição</button>
           </div>
-          <div class="fin-mini-resumo" id="finEdicaoStatus">Para corrigir um lançamento, clique em Editar na tabela abaixo.</div>
+          <div class="fin-mini-resumo" id="finEdicaoStatus">Para corrigir um lançamento, use Editar na aba Movimentações.</div>
         </div>
 
         <div class="card">
@@ -10904,7 +10904,7 @@ function limparFormularioFinanceiroPro(){
   if(titulo) titulo.innerText = "Novo lançamento";
   if(salvar) salvar.innerText = "Salvar lançamento";
   if(cancelar) cancelar.style.display = "none";
-  if(status) status.innerText = "Para corrigir um lançamento, clique em Editar na tabela abaixo.";
+  if(status) status.innerText = "Para corrigir um lançamento, use Editar na aba Movimentações.";
   atualizarTaxaFinanceiroPro();
 }
 function salvarLancamentoFinanceiroPro(){
@@ -17537,7 +17537,7 @@ document.addEventListener("DOMContentLoaded",function(){
       const registro=String(linha.querySelector(".config-user-registro")?.value||"").trim();
       const lista=listaRegistrosProf().filter(function(x){ return String(x.email||"").toLowerCase()!==email; });
       lista.push({id:email,email:email,nome:nome,profissao:profissao,registro:registro});
-      set("profissionaisTermo",lista);
+      salvarConfigClinicaSistema("profissionaisTermo",lista);
     }catch(e){ console.warn("Registro profissional:",e); }
   }
   window.salvarRegistroProfissionalLinhaSistema=function(el){ const l=el&&el.closest(".config-linha-usuario"); if(l) salvarRegistroDaLinha(l); };
@@ -17749,6 +17749,7 @@ document.addEventListener("DOMContentLoaded",function(){
     lista.innerHTML=botoxPontos.map(function(p,i){
       const u=Number(p.unidades||0);
       return '<div class="item botox-list-item" style="flex-wrap:wrap">'+
+        '<div style="grid-column:1 / -1;font-size:12px;font-weight:700;color:#8a6a3b">Ponto '+(i+1)+' — dose só deste ponto</div>'+
         '<input value="'+escapeHtmlAttr(p.regiao||"")+'" onchange="botoxPontos['+i+'].regiao=this.value;renderBotoxDots()">'+
         '<input type="number" min="0" step="0.5" value="'+(u||"")+'" placeholder="Unid." oninput="atualizarUnidadeBotox('+i+', this.value)">'+
         '<button class="btn-light" onclick="removerPontoBotox('+i+')">Remover</button>'+
@@ -17772,7 +17773,7 @@ document.addEventListener("DOMContentLoaded",function(){
   /* Doses de referência só onde a bula do Botox® traz padrão (glabela, testa e pés de galinha).
      Nos demais, os pontos entram sem dose para a profissional definir. */
   const PROTOCOLOS={
-    "Glabela":[[50,41,4],[41,40,4],[37,38.5,4],[59,40,4],[63,38.5,4]],
+    "Glabela":[[50,42,4],[43,39.5,4],[36,37.5,4],[57,39.5,4],[64,37.5,4]],
     "Testa (frontal)":[[50,24,4],[38,27,4],[62,27,4],[43,18,4],[57,18,4]],
     "Pés de galinha":[[27,45,4],[25,49,4],[27,54,4],[73,45,4],[75,49,4],[73,54,4]],
     "Bunny lines":[[45,52,0],[55,52,0]],
@@ -17787,6 +17788,7 @@ document.addEventListener("DOMContentLoaded",function(){
       let reg=regiaoBotoxPorPosicao(c[0],c[1]) || nome;
       if(nome==="Pés de galinha") reg="Orbicular dos olhos (pés de galinha)"+lado(c[0]);
       if(nome==="Masseter") reg="Masseter"+lado(c[0]);
+      if(nome==="Glabela") reg=(c[0]===50?"Prócero (glabela)":"Corrugador (glabela)"+lado(c[0]));
       botoxPontos.push({id:Date.now()+i,x:c[0],y:c[1],regiao:reg,unidades:c[2]});
     });
     renderBotoxPontos();
@@ -17964,7 +17966,7 @@ document.addEventListener("DOMContentLoaded",function(){
         '<div class="botox-passo">3. Pontos de aplicação</div>'+
         '<div id="botFerramentas" class="botox-ferramentas">'+
           '<div class="botox-linha-ferr"><span class="rotulo">Protocolos:</span>'+Object.keys(PROTOCOLOS).map(function(n){ return '<button type="button" class="botox-chip" onclick="aplicarProtocoloBotox(\''+n.replace(/'/g,"\\'")+'\')">+ '+n+'</button>'; }).join("")+'</div>'+
-          '<div class="botox-linha-ferr"><span class="rotulo">Mesma dose em todos:</span><input id="botDoseTodos" type="number" min="0" step="0.5" placeholder="U" style="width:90px"><button type="button" class="btn-light" onclick="aplicarMesmaDoseBotox()">Aplicar</button>'+
+          '<div class="botox-linha-ferr"><span class="rotulo">Mesma dose em TODOS os pontos:</span><input id="botDoseTodos" type="number" min="0" step="0.5" placeholder="U" style="width:90px"><button type="button" class="btn-light" onclick="aplicarMesmaDoseBotox()">Aplicar</button>'+
           '<small class="muted">Doses dos protocolos de glabela, testa e pés de galinha são de referência para Botox®; nos demais, defina a dose. Ajuste sempre conforme avaliação e marca.</small></div>'+
         '</div>');
     }
@@ -18284,6 +18286,633 @@ document.addEventListener("DOMContentLoaded",function(){
     },3500);
   }
   if(document.readyState==="loading") document.addEventListener("DOMContentLoaded",aoAbrir); else aoAbrir();
+})();
+</script>
+<style>
+.botox-dot{cursor:pointer}
+#botoxPopDose{position:absolute;z-index:50;background:#fff;border:1px solid #e6d3b3;border-radius:14px;box-shadow:0 10px 30px rgba(0,0,0,.22);padding:12px;width:230px;transform:translate(-50%,12px)}
+#botoxPopDose h5{margin:0 0 8px;font-size:14px;color:#8a6a3b}
+#botoxPopDose .doses{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-bottom:8px}
+#botoxPopDose .doses button{border:1px solid #e6d3b3;background:#fff8f2;border-radius:10px;padding:8px 0;font-weight:700;cursor:pointer;font-size:14px}
+#botoxPopDose .doses button.ativo{background:#c99a5b;color:#fff;border-color:#c99a5b}
+#botoxPopDose .linha{display:flex;gap:6px;align-items:center}
+#botoxPopDose input{width:80px}
+.botox-dica-clique{background:#fff4e0;border:1px solid #f0c98a;border-radius:12px;padding:8px 12px;font-size:14px;color:#7a5418;margin:0 0 10px}
+</style>
+<script>
+/* Mapa Botox: clicar na bolinha abre a dose só daquele ponto (dez/2026) */
+(function(){
+  const DOSES=[1,2,2.5,3,4,5,6,8,10];
+  function fecharPop(){ const p=document.getElementById("botoxPopDose"); if(p) p.remove(); }
+  window.fecharDoseBotoxSistema=fecharPop;
+  function abrirPop(i){
+    fecharPop();
+    const ponto=botoxPontos[i]; const mapa=document.getElementById("botoxMapReal"); if(!ponto||!mapa) return;
+    const u=Number(ponto.unidades||0);
+    const el=document.createElement("div"); el.id="botoxPopDose";
+    el.style.left=Math.min(Math.max(ponto.x,18),82)+"%"; el.style.top=ponto.y+"%";
+    el.innerHTML='<h5>Ponto '+(i+1)+': '+escapeHtmlText(ponto.regiao||"")+'</h5>'+
+      '<div class="doses">'+DOSES.map(function(d){ return '<button type="button" class="'+(u===d?"ativo":"")+'" data-d="'+d+'">'+String(d).replace(".",",")+' U</button>'; }).join("")+'</div>'+
+      '<div class="linha"><input type="number" min="0" step="0.5" placeholder="Outra" value="'+(u||"")+'"><button type="button" class="btn-main" data-ok="1">OK</button><button type="button" class="btn-light" data-rm="1" title="Remover ponto">✕</button></div>';
+    el.addEventListener("click",function(ev){
+      ev.stopPropagation();
+      const b=ev.target.closest("button"); if(!b) return;
+      if(b.dataset.d){ atualizarUnidadeBotox(i,b.dataset.d); renderBotoxPontos(); fecharPop(); }
+      else if(b.dataset.ok){ atualizarUnidadeBotox(i,el.querySelector("input").value); renderBotoxPontos(); fecharPop(); }
+      else if(b.dataset.rm){ removerPontoBotox(i); fecharPop(); }
+    });
+    el.querySelector("input").addEventListener("keydown",function(ev){ if(ev.key==="Enter"){ atualizarUnidadeBotox(i,this.value); renderBotoxPontos(); fecharPop(); } });
+    mapa.appendChild(el);
+  }
+  window.abrirDoseBotoxSistema=abrirPop;
+  /* número de cada bolinha, para saber qual foi clicada */
+  const dotsBase=window.renderBotoxDots;
+  window.renderBotoxDots=function(){
+    const r=dotsBase.apply(this,arguments);
+    try{ document.querySelectorAll("#botoxDots .botox-dot").forEach(function(d,i){ d.dataset.i=i; }); }catch(e){}
+    return r;
+  };
+  try{ renderBotoxDots=window.renderBotoxDots; }catch(e){}
+  /* clique na bolinha = escolher dose; clique no rosto = novo ponto */
+  const addBase=window.adicionarPontoBotox;
+  window.adicionarPontoBotox=function(event){
+    const dot=event && event.target && event.target.closest ? event.target.closest(".botox-dot") : null;
+    if(event && event.target && event.target.closest && event.target.closest("#botoxPopDose")) return;
+    if(dot){ abrirPop(Number(dot.dataset.i)); return; }
+    if(document.getElementById("botoxPopDose")){ fecharPop(); return; }
+    const antes=botoxPontos.length;
+    const r=addBase.apply(this,arguments);
+    if(botoxPontos.length>antes) setTimeout(function(){ abrirPop(botoxPontos.length-1); },30);
+    return r;
+  };
+  try{ adicionarPontoBotox=window.adicionarPontoBotox; }catch(e){}
+  /* dica na tela */
+  function colocarDica(){
+    const f=document.getElementById("botFerramentas");
+    if(f && !document.getElementById("botDicaClique")) f.insertAdjacentHTML("afterbegin",'<div id="botDicaClique" class="botox-dica-clique"><b>Dose de cada ponto:</b> clique na bolinha no rosto e escolha a dose daquele ponto. Clicar no rosto fora das bolinhas cria um ponto novo.</div>');
+  }
+  const abrirTelaPop=window.abrirTela;
+  window.abrirTela=function(id){ const r=abrirTelaPop.apply(this,arguments); if(id==="mapaBotox") setTimeout(colocarDica,300); return r; };
+  try{ abrirTela=window.abrirTela; }catch(e){}
+  const orgBase=window.organizarMapaBotox;
+  if(typeof orgBase==="function"){
+    window.organizarMapaBotox=function(){
+      const r=orgBase.apply(this,arguments);
+      try{
+        const f=document.getElementById("botFerramentas");
+        if(f && !document.getElementById("botDicaClique")) f.insertAdjacentHTML("afterbegin",'<div id="botDicaClique" class="botox-dica-clique"><b>Dose de cada ponto:</b> clique na bolinha no rosto e escolha a dose daquele ponto. Clicar no rosto fora das bolinhas cria um ponto novo.</div>');
+      }catch(e){}
+      return r;
+    };
+    try{ organizarMapaBotox=window.organizarMapaBotox; }catch(e){}
+  }
+})();
+</script>
+<style>
+/* Financeiro: melhorias (dez/2026) */
+.fin-abas{display:flex;flex-wrap:wrap;gap:8px;margin:4px 0 16px}
+.fin-abas button{border:1px solid #e6d3b3;background:#fff8f2;color:#8a6a3b;border-radius:999px;padding:9px 16px;font-weight:700;cursor:pointer}
+.fin-abas button.ativa{background:linear-gradient(135deg,#d9a15f,#b8893b);color:#fff;border-color:#b8893b}
+.fin-aba{display:none}.fin-aba.ativa{display:block}
+.fin-campo{display:flex;flex-direction:column;gap:4px;min-width:0}
+.fin-campo>span{font-size:12px;font-weight:700;color:#8a6a3b;margin-left:4px}
+.fin-grade-form{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-bottom:10px}
+@media(max-width:800px){.fin-grade-form{grid-template-columns:1fr}}
+.fin-filtros{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:0 0 10px}
+.fin-filtros input,.fin-filtros select{min-width:140px;flex:1}
+.fin-tabela-rolagem{overflow-x:auto}
+.fin-fixas .item{display:flex;justify-content:space-between;gap:10px;align-items:center}
+.fin-comissoes table{width:100%;border-collapse:collapse;font-size:14px}.fin-comissoes td,.fin-comissoes th{padding:7px 6px;border-bottom:1px solid #eee;text-align:left}
+.btn-whats{background:#25d366!important;color:#fff!important;border-color:#25d366!important}
+</style>
+<script>
+(function(){
+  /* ---------- utilidades ---------- */
+  function q(id){ return document.getElementById(id); }
+  function dataBR(iso){ const m=String(iso||"").match(/^(\d{4})-(\d{2})-(\d{2})/); return m? m[3]+"/"+m[2]+"/"+m[1] : String(iso||""); }
+  function esc(v){ return textoFinanceiroSeguroSistema(v); }
+  function lerTaxas(){ try{ return (get("taxasMaquininha")||[])[0]||{}; }catch(e){ return {}; } }
+  function salvarTaxas(obj){ salvarConfigClinicaSistema("taxasMaquininha",[{...obj,id:"taxas"}]); }
+  function profissionais(){
+    let usuarios=[]; let regs=[];
+    try{ usuarios=(configSistemaSeguro().usuarios||[]).filter(function(u){ return u && u.ativo!==false && (u.nome||u.email); }); }catch(e){}
+    try{ regs=get("profissionaisTermo")||[]; }catch(e){}
+    const visto={}; const out=[];
+    usuarios.forEach(function(u){ const em=String(u.email||"").toLowerCase(); const r=regs.find(function(x){ return String(x.email||"").toLowerCase()===em; })||{}; const k=em||u.nome; if(visto[k]) return; visto[k]=1; out.push({email:em,nome:r.nome||u.nome||u.email,comissao:Number(r.comissao||0)}); });
+    regs.forEach(function(r){ const em=String(r.email||"").toLowerCase(); if(!visto[em]){ visto[em]=1; out.push({email:em,nome:r.nome,comissao:Number(r.comissao||0)}); } });
+    return out;
+  }
+
+  /* ---------- 2. formas de pagamento e taxa automática ---------- */
+  const FORMAS=["Pix","Dinheiro","Débito","Crédito à vista","Crédito parcelado","Parcelado no boleto / crediário","Boleto","Transferência"];
+  function ehCreditoParcelado(f){ return /cr[eé]dito parcelado/i.test(f)||f==="Parcelado"; }
+  function ehCrediario(f){ return /credi[aá]rio|parcelado no boleto/i.test(f); }
+  function taxaAutomatica(forma,parcelas){
+    const t=lerTaxas(); const n=Math.max(1,Number(parcelas||1));
+    if(/d[eé]bito/i.test(forma)) return Number(t.debito||0);
+    if(/cr[eé]dito à vista|^cr[eé]dito$/i.test(forma)) return Number(t.credito1||0);
+    if(ehCreditoParcelado(forma)) return n<=1 ? Number(t.credito1||0) : Number(t["credito"+n]||0);
+    return 0;
+  }
+  window.aoMudarFormaFinanceiroSistema=function(){
+    const forma=q("finFormaLanc")?.value||"";
+    const tipo=q("finTipoLanc")?.value||"entrada";
+    const campoParc=q("finCampoParcelas");
+    const mostraParc=ehCreditoParcelado(forma)||ehCrediario(forma);
+    if(campoParc) campoParc.style.display=mostraParc?"":"none";
+    if(!mostraParc && q("finParcelasLanc")) q("finParcelasLanc").value=1;
+    const taxa=q("finTaxaLanc");
+    if(taxa && tipo==="entrada") taxa.value=taxaAutomatica(forma,q("finParcelasLanc")?.value)||"";
+    if(taxa && tipo!=="entrada") taxa.value="";
+    const dica=q("finDicaParcelas");
+    if(dica) dica.textContent=ehCrediario(forma)?"Cada parcela vira uma conta a receber, com a sua data, para marcar como paga quando o paciente pagar.":(ehCreditoParcelado(forma)?"A maquininha repassa uma parcela por mês; as parcelas aparecem em \"Próximas parcelas\".":"");
+    atualizarTaxaFinanceiroPro();
+  };
+
+  /* ---------- 3. formulário: lista única e categoria automática ---------- */
+  const SAIDAS=["Aluguel","Material / produto","Fornecedor","Salário / comissão","Imposto / taxa","Manutenção","Energia / água / internet","Marketing","Outro"];
+  const ENTRADAS_EXTRA=["Pacote de tratamento","Produto vendido","Sinal / entrada","Outro"];
+  function categoriaDe(tipo,desc){
+    if(tipo==="saida") return SAIDAS.indexOf(desc)>=0 && desc!=="Energia / água / internet" && desc!=="Marketing" ? desc : "Outro";
+    if(desc==="Pacote de tratamento") return "Pacote / plano";
+    if(desc==="Produto vendido") return "Produto vendido";
+    if(desc==="Sinal / entrada") return "Sinal / entrada";
+    if(/retorno|avalia/i.test(desc)) return "Retorno / consulta";
+    if(desc==="Outro") return "Outro";
+    return "Procedimento";
+  }
+  function preencherListaDescricao(){
+    const sel=q("finDescLanc"); if(!sel) return;
+    const tipo=q("finTipoLanc")?.value||"entrada";
+    const atual=sel.value;
+    let itens=[];
+    if(tipo==="saida") itens=SAIDAS.slice();
+    else{ let procs=[]; try{ procs=listaProcedimentosAutorizacaoPro(); }catch(e){ try{ procs=procedimentos.slice(); }catch(e2){} } itens=procs.filter(function(p){ return p && p!=="Selecione o procedimento"; }).concat(ENTRADAS_EXTRA); }
+    sel.innerHTML='<option value="">'+(tipo==="saida"?"Qual despesa?":"O que foi pago?")+'</option>'+itens.map(function(x){ return '<option>'+esc(x)+'</option>'; }).join("");
+    if(atual){ if(![...sel.options].some(function(o){ return o.value===atual; })) sel.add(new Option(atual,atual)); sel.value=atual; }
+  }
+  window.aoMudarTipoFinanceiroSistema=function(){
+    preencherListaDescricao();
+    const tipo=q("finTipoLanc")?.value||"entrada";
+    const campoPac=q("finCampoPaciente"), campoProf=q("finCampoProf"), fixa=q("finCampoFixa");
+    if(campoPac) campoPac.querySelector("span").textContent=tipo==="saida"?"Paciente (se for o caso)":"Paciente";
+    if(campoProf) campoProf.style.display=tipo==="saida"?"none":"";
+    if(fixa) fixa.style.display=tipo==="saida"?"flex":"none";
+    const campoTaxa=q("finTaxaLanc")?.closest(".fin-campo"); if(campoTaxa) campoTaxa.style.display=tipo==="saida"?"none":"";
+    const pag=q("finPagadorLanc"); if(pag) pag.placeholder=tipo==="saida"?"Para quem pagou? Ex.: fornecedor":"Quem pagou? Ex.: a própria pessoa, mãe, esposo";
+    aoMudarFormaFinanceiroSistema();
+  };
+
+  function rotular(el,texto,id){
+    if(!el || el.closest(".fin-campo")) return el && el.closest(".fin-campo");
+    const w=document.createElement("label"); w.className="fin-campo"; if(id) w.id=id;
+    w.innerHTML="<span>"+texto+"</span>";
+    el.parentNode.insertBefore(w,el); w.appendChild(el); return w;
+  }
+  function montarFormulario(){
+    const form=q("finFormularioLancamento"); if(!form || q("finProfLanc") || form.dataset.montado) return;
+    form.dataset.montado="1";
+    const p=form.querySelector(".fin-mini-resumo"); if(p && p.id!=="finTaxaPreview" && p.id!=="finEdicaoStatus") p.style.display="none";
+    const forma=q("finFormaLanc");
+    forma.innerHTML=FORMAS.map(function(f){ return "<option>"+f+"</option>"; }).join("");
+    forma.setAttribute("onchange","aoMudarFormaFinanceiroSistema()");
+    q("finTipoLanc").setAttribute("onchange","aoMudarTipoFinanceiroSistema()");
+    q("finParcelasLanc").setAttribute("oninput","aoMudarFormaFinanceiroSistema()");
+    const cat=q("finCategoriaLanc"); const linhaCat=cat.closest(".form-duplo"); if(linhaCat) linhaCat.style.display="none";
+    const grade=document.createElement("div"); grade.className="fin-grade-form";
+    const campos=[["finTipoLanc","Tipo"],["finDataLanc","Data (ou vencimento)"],["finValorLanc","Valor total (R$)"],
+      ["finPaciente","Paciente","finCampoPaciente"],["finPagadorLanc","Quem pagou"],["finDescLanc","O que foi pago"],
+      ["finFormaLanc","Forma de pagamento"],["finParcelasLanc","Nº de parcelas","finCampoParcelas"],["finTaxaLanc","Taxa da maquininha (%)"],
+      ["finStatusLanc","Situação"]];
+    const ref=q("finTipoLanc").closest(".form-triplo");
+    ref.parentNode.insertBefore(grade,ref);
+    campos.forEach(function(c){ const el=q(c[0]); if(!el) return; const w=rotular(el,c[1],c[2]); grade.appendChild(w); });
+    const prof=document.createElement("select"); prof.id="finProfLanc";
+    grade.appendChild(prof); rotular(prof,"Profissional que atendeu","finCampoProf");
+    form.querySelectorAll(".form-triplo,.form-duplo").forEach(function(d){ if(!d.querySelector("input,select,button")) d.remove(); });
+    const stat=q("finStatusLanc"); if(stat){ stat.innerHTML="<option>Pago</option><option>Em aberto</option>"; }
+    const preview=q("finTaxaPreview");
+    if(preview){ preview.insertAdjacentHTML("afterend",'<div id="finDicaParcelas" class="fin-mini-resumo"></div><label id="finCampoFixa" class="fin-mini-resumo" style="display:none;gap:8px;align-items:center"><input id="finFixaLanc" type="checkbox" style="width:auto"> Repetir todo mês (despesa fixa, ex.: aluguel, salário, internet)</label>'); }
+    atualizarProfissionais();
+    aoMudarTipoFinanceiroSistema();
+  }
+  function atualizarProfissionais(){
+    const s=q("finProfLanc"); if(!s) return; const atual=s.value;
+    s.innerHTML='<option value="">Sem profissional</option>'+profissionais().map(function(p){ return "<option>"+esc(p.nome)+"</option>"; }).join("");
+    if(atual) s.value=atual;
+  }
+
+  /* ---------- salvar: categoria automática, parcelas do crediário, despesa fixa, profissional ---------- */
+  const salvarBase=window.salvarLancamentoFinanceiroPro;
+  window.salvarLancamentoFinanceiroPro=function(){
+    const tipo=q("finTipoLanc")?.value||"entrada";
+    const desc=q("finDescLanc")?.value||"";
+    const forma=q("finFormaLanc")?.value||"";
+    const parcelas=Math.max(1,Number(q("finParcelasLanc")?.value||1));
+    const prof=tipo==="saida" ? "" : (q("finProfLanc")?.value||"");
+    const fixa=!!q("finFixaLanc")?.checked && tipo==="saida";
+    const idEditando=q("finEditId")?.value||"";
+    const editando=!!idEditando;
+    if(q("finCategoriaLanc")){ const c=categoriaDe(tipo,desc); if(![...q("finCategoriaLanc").options].some(function(o){return o.value===c;})) q("finCategoriaLanc").add(new Option(c,c)); q("finCategoriaLanc").value=c; }
+    const antes=get("financeiroPro").map(function(x){ return String(x.id); });
+    const valorTotal=Number(q("finValorLanc")?.value||0);
+    const dataBase=q("finDataLanc")?.value||hojeFinanceiro();
+    const statusEscolhido=q("finStatusLanc")?.value||"Pago";
+    const r=salvarBase.apply(this,arguments);
+    try{
+      let lista=get("financeiroPro");
+      const novo=lista.find(function(x){ return antes.indexOf(String(x.id))<0; }) || (editando ? null : null);
+      if(novo){
+        novo.profissional=prof;
+        if(ehCrediario(forma) && parcelas>1 && !editando){
+          /* uma conta por parcela */
+          const grupo="parc-"+novo.id;
+          const base=Math.floor((valorTotal/parcelas)*100)/100;
+          const itens=[];
+          for(let i=0;i<parcelas;i++){
+            const valor=i===parcelas-1 ? Math.round((valorTotal-base*(parcelas-1))*100)/100 : base;
+            itens.push({...novo,id:Number(novo.id)+i,data:adicionarMesesFinanceiroSistema(dataBase,i),valor:valor,liquido:valor,taxaPerc:0,taxaValor:0,parcelas:1,
+              descricao:(novo.descricao||"Parcela")+" (parcela "+(i+1)+"/"+parcelas+")",grupoParcelas:grupo,
+              status:(i===0?statusEscolhido:"Em aberto")});
+          }
+          lista=lista.filter(function(x){ return String(x.id)!==String(novo.id); }).concat(itens);
+        }
+        if(fixa){
+          const fixas=get("despesasFixas")||[];
+          fixas.push({id:"fixa-"+novo.id,descricao:novo.descricao||"Despesa fixa",categoria:novo.categoria||"Outro",pagador:novo.pagador||"",valor:Number(novo.valor||0),pagamento:novo.pagamento||"",dia:Number(String(dataBase).slice(8,10))||1,ativo:true,meses:[String(dataBase).slice(0,7)]});
+          salvarConfigClinicaSistema("despesasFixas",fixas);
+          novo.despesaFixaId="fixa-"+novo.id;
+          if(q("finFixaLanc")) q("finFixaLanc").checked=false;
+        }
+        set("financeiroPro",lista);
+        try{ sincronizarModuloAposSalvarSistema("financeiro"); }catch(e){}
+        renderFinanceiroPro();
+      } else if(editando){
+        const it=lista.find(function(x){ return String(x.id)===String(idEditando); });
+        if(it){ it.profissional=prof; set("financeiroPro",lista); try{ sincronizarModuloAposSalvarSistema("financeiro"); }catch(e){} renderFinanceiroPro(); }
+      }
+    }catch(e){ console.warn("Lançamento:",e); }
+    try{ if(q("finStatusLanc")) q("finStatusLanc").value="Pago"; if(q("finProfLanc")) q("finProfLanc").value=""; if(q("finPaciente")) q("finPaciente").value=""; const st=q("finEdicaoStatus"); if(st) st.textContent="Lançamento salvo. Para corrigir um lançamento, use Editar na aba Movimentações."; }catch(e){}
+    aoMudarTipoFinanceiroSistema();
+    return r;
+  };
+  try{ salvarLancamentoFinanceiroPro=window.salvarLancamentoFinanceiroPro; }catch(e){}
+  const editarBase=window.editarLancamentoFinanceiroPro;
+  window.editarLancamentoFinanceiroPro=function(id){
+    abrirAbaFinanceiro("lancar");
+    const item=get("financeiroPro").find(function(x){ return String(x.id)===String(id); });
+    if(item){ const t=q("finTipoLanc"); if(t){ t.value=item.tipo||"entrada"; preencherListaDescricao(); } }
+    const r=editarBase.apply(this,arguments);
+    try{ if(item && q("finProfLanc")){ atualizarProfissionais(); q("finProfLanc").value=item.profissional||""; } aoMudarFormaFinanceiroSistema(); if(item && q("finTaxaLanc")) q("finTaxaLanc").value=Number(item.taxaPerc||0)||""; atualizarTaxaFinanceiroPro(); }catch(e){}
+    return r;
+  };
+  try{ editarLancamentoFinanceiroPro=window.editarLancamentoFinanceiroPro; }catch(e){}
+
+  /* ---------- 6. despesas fixas: lança sozinho todo mês ---------- */
+  function gerarDespesasFixasDoMes(){
+    try{
+      const fixas=get("despesasFixas")||[]; if(!fixas.length) return;
+      const mes=hojeFinanceiro().slice(0,7);
+      let lista=get("financeiroPro"); let mudou=false;
+      fixas.forEach(function(f){
+        if(!f.ativo) return;
+        f.meses=f.meses||[];
+        if(f.meses.indexOf(mes)>=0) return;
+        const ultimoDia=new Date(Number(mes.slice(0,4)),Number(mes.slice(5,7)),0).getDate();
+        const dia=String(Math.min(Number(f.dia||1),ultimoDia)).padStart(2,"0");
+        lista.push({id:Date.now()+Math.floor(Math.random()*1000),data:mes+"-"+dia,tipo:"saida",paciente:"",pagador:f.pagador||"",descricao:f.descricao,categoria:f.categoria,pagamento:f.pagamento||"",parcelas:1,origem:"Despesa fixa",taxaPerc:0,taxaValor:0,valor:Number(f.valor||0),liquido:Number(f.valor||0),status:"Em aberto",despesaFixaId:f.id});
+        f.meses.push(mes); mudou=true;
+      });
+      if(mudou){ set("financeiroPro",lista); salvarConfigClinicaSistema("despesasFixas",fixas); try{ sincronizarModuloAposSalvarSistema("financeiro"); }catch(e){} }
+    }catch(e){ console.warn("Despesas fixas:",e); }
+  }
+  window.pararDespesaFixaSistema=function(id){
+    if(!confirm("Parar de lançar esta despesa todo mês? Os lançamentos já feitos continuam.")) return;
+    const fixas=(get("despesasFixas")||[]).map(function(f){ return f.id===id?{...f,ativo:false}:f; });
+    salvarConfigClinicaSistema("despesasFixas",fixas); renderFinanceiroPro();
+  };
+  function renderFixas(){
+    const area=q("finDespesasFixas"); if(!area) return;
+    const fixas=(get("despesasFixas")||[]).filter(function(f){ return f.ativo; });
+    area.innerHTML=fixas.length ? fixas.map(function(f){ return '<div class="item"><span><b>'+esc(f.descricao)+'</b><br><small>Todo dia '+esc(f.dia)+' · '+moedaFinanceiro(f.valor)+'</small></span><button class="btn-mini" onclick="pararDespesaFixaSistema(\''+String(f.id).replace(/'/g,"\\'")+'\')">Parar</button></div>'; }).join("") : '<div class="item">Nenhuma despesa fixa. Para criar, lance uma saída e marque "Repetir todo mês".</div>';
+  }
+
+  /* ---------- 5. cobrar pelo WhatsApp ---------- */
+  function telefoneDe(nome){
+    try{ const p=(get("pacientes")||[]).find(function(x){ return String(x.nome||"").trim().toLowerCase()===String(nome||"").trim().toLowerCase(); }); return p?String(p.whats||p.tel||"").replace(/\D/g,""):""; }catch(e){ return ""; }
+  }
+  window.cobrarWhatsFinanceiroSistema=function(nome,descricao,valor,data){
+    let tel=telefoneDe(nome);
+    if(!tel){ alert("Este paciente não tem telefone cadastrado."); return; }
+    if(tel.length<=11) tel="55"+tel;
+    let clinica=""; try{ clinica=configSistemaSeguro().clinica||""; }catch(e){}
+    const primeiro=String(nome||"").split(" ")[0];
+    const msg="Olá, "+primeiro+"! Tudo bem? Passando para lembrar do pagamento de "+descricao+", no valor de "+moedaFinanceiro(valor)+", com vencimento em "+dataBR(data)+"."+(clinica?" "+clinica+".":"")+" Qualquer dúvida, estamos à disposição.";
+    window.open("https://wa.me/"+tel+"?text="+encodeURIComponent(msg),"_blank");
+  };
+  const itemReceberBase=window.itemContaReceberFinanceiroSistema;
+  window.itemContaReceberFinanceiroSistema=function(x){
+    let html=itemReceberBase.apply(this,arguments);
+    try{
+      if(telefoneDe(x.nome)){
+        const a=function(v){ return String(v||"").replace(/\\/g,"\\\\").replace(/'/g,"\\'").replace(/"/g,"&quot;"); };
+        html=html.replace(/<\/span><\/div>$/,'<br><button class="btn-mini btn-whats" onclick="cobrarWhatsFinanceiroSistema(\''+a(x.nome)+'\',\''+a(x.descricao)+'\','+Number(x.valor||0)+',\''+a(x.data)+'\')">Cobrar no WhatsApp</button></span></div>');
+      }
+      html=html.replace(" - "+esc(x.data)," - "+dataBR(x.data));
+    }catch(e){}
+    return html;
+  };
+  try{ itemContaReceberFinanceiroSistema=window.itemContaReceberFinanceiroSistema; }catch(e){}
+  const itemPagarBase=window.itemContaPagarFinanceiroSistema;
+  window.itemContaPagarFinanceiroSistema=function(x){ let h=itemPagarBase.apply(this,arguments); try{ h=h.replace(" - "+esc(x.data)," - "+dataBR(x.data)); }catch(e){} return h; };
+  try{ itemContaPagarFinanceiroSistema=window.itemContaPagarFinanceiroSistema; }catch(e){}
+
+  /* ---------- 8. filtros e exportar ---------- */
+  function filtrados(){
+    let lista=get("financeiroPro");
+    const busca=String(q("finBusca")?.value||"").toLowerCase().trim();
+    const tipo=q("finFiltroTipo")?.value||"", st=q("finFiltroStatus")?.value||"", forma=q("finFiltroForma")?.value||"";
+    const ini=q("finFiltroInicio")?.value, fim=q("finFiltroFim")?.value;
+    if(ini) lista=lista.filter(function(x){ return x.data>=ini; });
+    if(fim) lista=lista.filter(function(x){ return x.data<=fim; });
+    if(busca) lista=lista.filter(function(x){ return [x.paciente,x.pagador,x.descricao,x.categoria,x.profissional].join(" ").toLowerCase().indexOf(busca)>=0; });
+    if(tipo) lista=lista.filter(function(x){ return (x.tipo||"entrada")===tipo; });
+    if(st==="pago") lista=lista.filter(statusFinanceiroRealizadoSistema);
+    if(st==="aberto") lista=lista.filter(statusFinanceiroAbertoSistema);
+    if(forma) lista=lista.filter(function(x){ return String(x.pagamento||"").toLowerCase().indexOf(forma.toLowerCase())>=0; });
+    return lista;
+  }
+  function renderTabela(){
+    const tb=q("finTabelaPro"); if(!tb) return;
+    const lista=filtrados().slice().sort(function(a,b){ return String(b.data||"").localeCompare(String(a.data||"")); });
+    tb.innerHTML=lista.map(function(x){
+      const tipoTag=x.tipo==="entrada"?"tag-ok":"tag-ruim";
+      const statusTag=statusFinanceiroRealizadoSistema(x)?"tag-ok":"tag-alerta";
+      const id=String(x.id).replace(/'/g,"\\'");
+      return "<tr><td>"+dataBR(x.data)+"</td><td><span class='"+tipoTag+"'>"+(x.tipo==="saida"?"Saída":"Entrada")+"</span></td><td><span class='prontuario-badge'>"+esc(origemFinanceiroPro(x))+"</span></td>"+
+        "<td>"+esc(x.paciente||"Clínica / despesa geral")+(x.profissional?"<br><small>"+esc(x.profissional)+"</small>":"")+"</td><td>"+esc(x.pagador||x.paciente||"")+"</td>"+
+        "<td><b>"+esc(x.descricao||"")+"</b><br><small>"+esc(x.categoria||"")+"</small></td><td>"+esc(x.pagamento||"")+(Number(x.parcelas)>1?" / "+x.parcelas+"x":"")+"</td>"+
+        "<td><span class='"+statusTag+"'>"+esc(x.status||"")+"</span></td><td>"+moedaFinanceiro(x.valor)+"</td><td>"+Number(x.taxaPerc||0).toLocaleString("pt-BR",{maximumFractionDigits:2})+"%<br><small>"+moedaFinanceiro(x.taxaValor)+"</small></td><td>"+moedaFinanceiro(x.liquido)+"</td>"+
+        "<td><button class='btn-mini' onclick=\"editarLancamentoFinanceiroPro('"+id+"')\">Editar</button> <button class='btn-mini' onclick=\"removerLancamentoFinanceiroPro('"+id+"')\">Remover</button></td></tr>";
+    }).join("") || "<tr><td colspan='12'>Nenhum lançamento encontrado.</td></tr>";
+    const tot=q("finTotalFiltro");
+    if(tot){ let e=0,s=0; lista.forEach(function(x){ if(x.tipo==="saida") s+=Number(x.valor||0); else e+=Number(x.valor||0); }); tot.innerHTML=lista.length+" lançamento(s) · Entradas "+moedaFinanceiro(e)+" · Saídas "+moedaFinanceiro(s); }
+  }
+  window.renderTabelaFinanceiroSistema=renderTabela;
+  window.exportarFinanceiroExcelSistema=function(){
+    const lista=filtrados();
+    const cab=["Data","Tipo","Paciente","Quem pagou","Descrição","Categoria","Forma","Parcelas","Situação","Valor","Taxa %","Taxa R$","Líquido","Profissional","Origem"];
+    const num=function(v){ return String(Number(v||0).toFixed(2)).replace(".",","); };
+    const cel=function(v){ const s=String(v==null?"":v); return /[;"\n]/.test(s)?'"'+s.replace(/"/g,'""')+'"':s; };
+    const linhas=[cab.join(";")].concat(lista.map(function(x){ return [dataBR(x.data),x.tipo==="saida"?"Saída":"Entrada",x.paciente,x.pagador,x.descricao,x.categoria,x.pagamento,x.parcelas||1,x.status,num(x.valor),num(x.taxaPerc),num(x.taxaValor),num(x.liquido),x.profissional||"",origemFinanceiroPro(x)].map(cel).join(";"); }));
+    const blob=new Blob(["\ufeff"+linhas.join("\r\n")],{type:"text/csv;charset=utf-8"});
+    const a=document.createElement("a"); a.href=URL.createObjectURL(blob); a.download="financeiro_"+hojeFinanceiro()+".csv"; document.body.appendChild(a); a.click(); setTimeout(function(){ URL.revokeObjectURL(a.href); a.remove(); },500);
+  };
+  window.exportarFinanceiroPdfSistema=function(){
+    const lista=filtrados();
+    let e=0,s=0,t=0; lista.forEach(function(x){ if(x.tipo==="saida") s+=Number(x.valor||0); else { e+=Number(x.valor||0); t+=Number(x.taxaValor||0); } });
+    let clinica=""; try{ clinica=configSistemaSeguro().clinica||""; }catch(err){}
+    const ini=q("finFiltroInicio")?.value, fim=q("finFiltroFim")?.value;
+    const w=window.open("","_blank"); if(!w){ alert("Libere as janelas pop-up para gerar o PDF."); return; }
+    w.document.write('<!doctype html><html><head><meta charset="utf-8"><title>Relatório financeiro</title><style>body{font-family:Arial,sans-serif;margin:20px;color:#333}h1{font-size:18px;color:#8a6a3b;margin:0}table{width:100%;border-collapse:collapse;font-size:11px;margin-top:12px}td,th{border-bottom:1px solid #ddd;padding:4px;text-align:left}.r{text-align:right}.tot{margin-top:10px;font-size:13px}</style></head><body>'+
+      '<h1>Relatório financeiro</h1><div>'+esc(clinica)+'</div><div>Período: '+(ini||fim?(ini?dataBR(ini):"início")+" até "+(fim?dataBR(fim):"hoje"):"todos os registros")+'</div>'+
+      '<table><tr><th>Data</th><th>Tipo</th><th>Paciente / destino</th><th>Descrição</th><th>Forma</th><th>Situação</th><th class="r">Valor</th><th class="r">Taxa</th><th class="r">Líquido</th></tr>'+
+      lista.map(function(x){ return '<tr><td>'+dataBR(x.data)+'</td><td>'+(x.tipo==="saida"?"Saída":"Entrada")+'</td><td>'+esc(x.paciente||x.pagador||"")+'</td><td>'+esc(x.descricao||"")+'</td><td>'+esc(x.pagamento||"")+'</td><td>'+esc(x.status||"")+'</td><td class="r">'+moedaFinanceiro(x.valor)+'</td><td class="r">'+moedaFinanceiro(x.taxaValor)+'</td><td class="r">'+moedaFinanceiro(x.liquido)+'</td></tr>'; }).join("")+
+      '</table><div class="tot"><b>Entradas:</b> '+moedaFinanceiro(e)+' · <b>Saídas:</b> '+moedaFinanceiro(s)+' · <b>Taxas:</b> '+moedaFinanceiro(t)+' · <b>Resultado:</b> '+moedaFinanceiro(e-s-t)+'</div>'+
+      '<script>window.onload=function(){setTimeout(function(){window.print();},300);}<\/script></body></html>');
+    w.document.close();
+  };
+
+  /* ---------- 9. comissão por profissional ---------- */
+  function renderComissoes(){
+    const area=q("finComissoes"); if(!area) return;
+    const ini=q("finFiltroInicio")?.value, fim=q("finFiltroFim")?.value;
+    const profs=profissionais(); const mapa={};
+    parcelasFinanceiroSistema(get("financeiroPro")).forEach(function(x){
+      if(!x.realizado || (x.tipo||"entrada")!=="entrada" || !x.profissional) return;
+      if(!dataNoPeriodoFinanceiroSistema(x.data,ini,fim)) return;
+      if(!mapa[x.profissional]) mapa[x.profissional]={bruto:0,liquido:0,qtd:0};
+      mapa[x.profissional].bruto+=Number(x.valor||0); mapa[x.profissional].liquido+=Number(x.liquido||x.valor||0); mapa[x.profissional].qtd+=1;
+    });
+    const nomes=Object.keys(mapa);
+    area.innerHTML=nomes.length ? '<table><tr><th>Profissional</th><th>Atendimentos</th><th>Faturado</th><th>Comissão</th></tr>'+nomes.map(function(n){
+      const p=profs.find(function(x){ return x.nome===n; })||{}; const perc=Number(p.comissao||0); const m=mapa[n];
+      return '<tr><td>'+esc(n)+'</td><td>'+m.qtd+'</td><td>'+moedaFinanceiro(m.bruto)+'</td><td>'+(perc?moedaFinanceiro(m.liquido*perc/100)+' <small>('+String(perc).replace(".",",")+'% do líquido)</small>':'<small>defina a % em Configurações</small>')+'</td></tr>';
+    }).join("")+'</table>' : '<div class="item">Nenhuma entrada com profissional neste período. Escolha o profissional ao lançar.</div>';
+  }
+
+  /* ---------- 1. abas ---------- */
+  function abrirAbaFinanceiro(nome){
+    document.querySelectorAll("#financeiro .fin-aba").forEach(function(a){ a.classList.toggle("ativa",a.dataset.aba===nome); });
+    document.querySelectorAll("#financeiro .fin-abas button").forEach(function(b){ b.classList.toggle("ativa",b.dataset.aba===nome); });
+    try{ sessionStorage.setItem("finAbaAtual",nome); }catch(e){}
+  }
+  window.abrirAbaFinanceiroSistema=abrirAbaFinanceiro;
+  function montarAbas(){
+    const box=document.querySelector("#financeiro .box"); if(!box || q("finAbas")) return;
+    const intro=box.querySelector(":scope > p.muted"); if(intro) intro.style.display="none";
+    const grid=box.querySelector(".fin-grid");
+    const form=q("finFormularioLancamento");
+    const relCard=q("finRelatorioPeriodo")?.closest(".card");
+    const layout1=form.closest(".fin-layout");
+    const tabela=q("finTabelaPro")?.closest("table");
+    const tituloMov=tabela?.previousElementSibling;
+    const contasCard=q("finContasReceber")?.closest(".card");
+    const layout2=contasCard?.closest(".fin-layout");
+    const fatCard=q("finFaturasCartao")?.closest(".card");
+    const fechCard=q("finMesFechamento")?.closest(".card");
+    const abas=document.createElement("div"); abas.id="finAbas"; abas.className="fin-abas";
+    [["lancar","Lançar"],["mov","Movimentações"],["contas","A receber / A pagar"],["rel","Relatórios e fechamento"]].forEach(function(a){ const b=document.createElement("button"); b.type="button"; b.dataset.aba=a[0]; b.textContent=a[1]; b.onclick=function(){ abrirAbaFinanceiro(a[0]); if(a[0]==="rel") renderComissoes(); }; abas.appendChild(b); });
+    grid.insertAdjacentElement("afterend",abas);
+    function painel(nome){ const d=document.createElement("div"); d.className="fin-aba"; d.dataset.aba=nome; return d; }
+    const pLancar=painel("lancar"), pMov=painel("mov"), pContas=painel("contas"), pRel=painel("rel");
+    abas.insertAdjacentElement("afterend",pRel); abas.insertAdjacentElement("afterend",pContas); abas.insertAdjacentElement("afterend",pMov); abas.insertAdjacentElement("afterend",pLancar);
+    /* Lançar: formulário + despesas fixas */
+    const linhaL=document.createElement("div"); linhaL.className="fin-layout";
+    linhaL.appendChild(form);
+    const cardFixas=document.createElement("div"); cardFixas.className="card fin-fixas"; cardFixas.innerHTML='<h3>Despesas fixas (todo mês)</h3><div id="finDespesasFixas" class="list"></div>';
+    linhaL.appendChild(cardFixas);
+    pLancar.appendChild(linhaL);
+    /* Movimentações: filtros + tabela */
+    pMov.innerHTML='<div class="fin-filtros"><input id="finBusca" placeholder="Buscar por nome, descrição ou profissional" oninput="renderTabelaFinanceiroSistema()"><select id="finFiltroTipo" onchange="renderTabelaFinanceiroSistema()"><option value="">Entradas e saídas</option><option value="entrada">Só entradas</option><option value="saida">Só saídas</option></select><select id="finFiltroStatus" onchange="renderTabelaFinanceiroSistema()"><option value="">Pago e em aberto</option><option value="pago">Só pagos</option><option value="aberto">Só em aberto</option></select><select id="finFiltroForma" onchange="renderTabelaFinanceiroSistema()"><option value="">Todas as formas</option>'+FORMAS.map(function(f){ return "<option>"+f+"</option>"; }).join("")+'</select><button type="button" class="btn-light" onclick="exportarFinanceiroExcelSistema()">Exportar Excel</button><button type="button" class="btn-light" onclick="exportarFinanceiroPdfSistema()">Gerar PDF</button></div><div id="finTotalFiltro" class="fin-mini-resumo"></div><div class="fin-tabela-rolagem"></div>';
+    if(tituloMov && tituloMov.tagName==="H3") tituloMov.remove();
+    pMov.querySelector(".fin-tabela-rolagem").appendChild(tabela);
+    /* Contas */
+    if(layout2){ pContas.appendChild(layout2); layout2.style.marginTop="0"; }
+    /* Relatórios: período + comissão + fechamento */
+    const linhaR=document.createElement("div"); linhaR.className="fin-layout";
+    if(relCard){ linhaR.appendChild(relCard); relCard.querySelectorAll(".fin-mini-resumo > p").forEach(function(p){ p.style.display="none"; }); }
+    const cardCom=document.createElement("div"); cardCom.className="card fin-comissoes"; cardCom.innerHTML='<h3>Faturamento e comissão por profissional</h3><div id="finComissoes"></div>';
+    linhaR.appendChild(cardCom);
+    pRel.appendChild(linhaR);
+    if(fechCard){ pRel.appendChild(fechCard); }
+    if(layout1 && !layout1.children.length) layout1.remove();
+    let aba="lancar"; try{ aba=sessionStorage.getItem("finAbaAtual")||"lancar"; }catch(e){}
+    abrirAbaFinanceiro(aba);
+  }
+
+  /* ---------- render geral ---------- */
+  const renderBase=window.renderFinanceiroPro;
+  window.renderFinanceiroPro=function(){
+    gerarDespesasFixasDoMes();
+    const r=renderBase.apply(this,arguments);
+    try{ montarAbas(); montarFormulario(); renderTabela(); renderFixas(); renderComissoes(); atualizarProfissionais(); corrigirTextos(); }catch(e){ console.warn("Financeiro:",e); }
+    return r;
+  };
+  try{ renderFinanceiroPro=window.renderFinanceiroPro; renderFinanceiro=function(){ window.renderFinanceiroPro(); }; }catch(e){}
+
+  /* ---------- 10. textos e datas ---------- */
+  const TROCAS=[["Saidas","Saídas"],["saidas","saídas"],["periodo","período"],["Periodo","Período"],["Lucro liquido","Lucro líquido"],["Valor liquido","Valor líquido"],["Liquido","Líquido"],[" ate "," até "],["Ate ","Até "],["Faturas e proximas parcelas","Próximas parcelas do cartão"],["Resumo por mes","Resumo por mês"],["Ultima conferencia","Última conferência"],["Ainda nao salva","Ainda não salva"],["do mes","do mês"],["apos o mes","após o mês"],["no mes","no mês"],["Salvar status do mes","Salvar status do mês"],["pendencia(s)","pendência(s)"],["Mes sem","Mês sem"],["ainda nao","ainda não"],["pendencias","pendências"],["dinheiro recebido ate hoje","dinheiro recebido até hoje"],["despesas pagas ate hoje","despesas pagas até hoje"],["maquininha/cartao","maquininha/cartão"],["Despesa da clinica","Despesa da clínica"],["ClÃ­nica","Clínica"],["LanÃ§amento","Lançamento"],["ProntuÃ¡rio","Prontuário"],["CobranÃ§a","Cobrança"],["Conferencia","Conferência"],["Mes ","Mês "]];
+  function corrigirTextos(){
+    const tela=q("financeiro"); if(!tela) return;
+    const w=document.createTreeWalker(tela,NodeFilter.SHOW_TEXT,null);
+    let n; while((n=w.nextNode())){
+      let t=n.nodeValue; if(!t || !t.trim()) continue; const orig=t;
+      TROCAS.forEach(function(p){ if(t.indexOf(p[0])>=0) t=t.split(p[0]).join(p[1]); });
+      t=t.replace(/(\d{4})-(\d{2})-(\d{2})/g,function(m,a,b,c){ return c+"/"+b+"/"+a; });
+      if(t!==orig) n.nodeValue=t;
+    }
+  }
+
+  /* ---------- Configurações: taxas e comissão ---------- */
+  function montarTaxasConfig(){
+    const tela=document.querySelector("#configuracoes .box"); if(!tela || q("cfgTaxasMaquininha")) return;
+    const t=lerTaxas();
+    let html='<section id="cfgTaxasMaquininha" class="config-card-pro" style="margin-top:16px"><h3>Taxas da maquininha</h3><p class="muted">Cadastre uma vez. No Financeiro, a taxa entra sozinha conforme a forma de pagamento e o número de parcelas.</p><div class="fin-grade-form">';
+    html+='<label class="fin-campo"><span>Débito (%)</span><input data-taxa="debito" type="number" step="0.01" value="'+(t.debito||"")+'"></label>';
+    html+='<label class="fin-campo"><span>Crédito à vista (%)</span><input data-taxa="credito1" type="number" step="0.01" value="'+(t.credito1||"")+'"></label>';
+    for(let i=2;i<=12;i++) html+='<label class="fin-campo"><span>Crédito '+i+'x (%)</span><input data-taxa="credito'+i+'" type="number" step="0.01" value="'+(t["credito"+i]||"")+'"></label>';
+    html+='</div><button type="button" class="btn-main" onclick="salvarTaxasMaquininhaSistema()">Salvar taxas</button> <span id="cfgTaxasStatus" class="muted"></span></section>';
+    tela.insertAdjacentHTML("beforeend",html);
+  }
+  window.salvarTaxasMaquininhaSistema=function(){
+    const obj={}; document.querySelectorAll("#cfgTaxasMaquininha input[data-taxa]").forEach(function(i){ obj[i.dataset.taxa]=Number(String(i.value||"").replace(",","."))||0; });
+    salvarTaxas(obj); const s=q("cfgTaxasStatus"); if(s) s.textContent="Taxas salvas.";
+  };
+  /* comissão no cadastro do funcionário */
+  const addUsuarioBase=window.adicionarUsuarioConfig;
+  window.adicionarUsuarioConfig=function(nome,email){
+    const r=addUsuarioBase.apply(this,arguments);
+    try{
+      const area=q("configUsuariosLista"); const linha=area&&area.lastElementChild; const campos=linha&&linha.querySelector(".config-user-campos");
+      if(campos && !linha.querySelector(".config-user-comissao")){
+        const em=String(email||"").trim().toLowerCase();
+        const reg=(get("profissionaisTermo")||[]).find(function(x){ return String(x.email||"").toLowerCase()===em; })||{};
+        campos.insertAdjacentHTML("beforeend",'<input class="config-user-comissao" type="number" min="0" max="100" step="0.5" placeholder="Comissão (%)" value="'+(reg.comissao||"")+'" oninput="salvarComissaoLinhaSistema(this)">');
+      }
+    }catch(e){}
+    return r;
+  };
+  try{ adicionarUsuarioConfig=window.adicionarUsuarioConfig; }catch(e){}
+  window.salvarComissaoLinhaSistema=function(el){
+    const linha=el.closest(".config-linha-usuario"); if(!linha) return;
+    const email=String(linha.querySelector(".config-user-email")?.value||"").trim().toLowerCase(); if(!email) return;
+    const lista=get("profissionaisTermo")||[]; let reg=lista.find(function(x){ return String(x.email||"").toLowerCase()===email; });
+    if(!reg){ reg={id:email,email:email,nome:String(linha.querySelector(".config-user-nome")?.value||"").trim()}; lista.push(reg); }
+    reg.comissao=Number(String(el.value||"").replace(",","."))||0;
+    salvarConfigClinicaSistema("profissionaisTermo",lista);
+  };
+
+  /* ---------- 7. Receber pela agenda ---------- */
+  window.receberAtendimentoAgendaSistema=function(id){
+    const item=(get("agenda")||[]).find(function(x){ return String(x.id)===String(id); }); if(!item) return;
+    abrirPorId("financeiro");
+    setTimeout(function(){
+      try{
+        abrirAbaFinanceiro("lancar");
+        limparFormularioFinanceiroPro();
+        const t=q("finTipoLanc"); if(t){ t.value="entrada"; aoMudarTipoFinanceiroSistema(); }
+        const d=q("finDataLanc"); if(d) d.value=item.data||hojeFinanceiro();
+        selecionarValorFinanceiroPro("finPaciente",item.paciente||"");
+        preencherPagadorFinanceiroPro();
+        const proc=(Array.isArray(item.procedimentos)&&item.procedimentos[0]&&item.procedimentos[0].procedimento)||item.proc||"";
+        if(proc) selecionarValorFinanceiroPro("finDescLanc",proc);
+        const prof=(Array.isArray(item.procedimentos)&&item.procedimentos[0]&&item.procedimentos[0].profissional)||"";
+        if(prof && q("finProfLanc")){ atualizarProfissionais(); if(![...q("finProfLanc").options].some(function(o){ return o.value===prof; })) q("finProfLanc").add(new Option(prof,prof)); q("finProfLanc").value=prof; }
+        const v=q("finValorLanc"); if(v){ v.focus(); v.scrollIntoView({behavior:"smooth",block:"center"}); }
+        const st=q("finEdicaoStatus"); if(st) st.textContent="Recebimento do atendimento de "+(item.paciente||"")+" em "+dataBR(item.data)+". Digite o valor e a forma de pagamento.";
+      }catch(e){ console.warn("Receber atendimento:",e); }
+    },250);
+  };
+  const painelAgendaBase=window.renderPainelEdicaoAgenda;
+  if(typeof painelAgendaBase==="function"){
+    window.renderPainelEdicaoAgenda=function(item){
+      const r=painelAgendaBase.apply(this,arguments);
+      try{
+        if(item && !item.bloqueio && !q("btnReceberAgenda")){
+          const ref=q("agendaEditObs");
+          const alvo=ref && ref.parentElement;
+          if(alvo) alvo.insertAdjacentHTML("beforeend",'<button id="btnReceberAgenda" type="button" class="btn-main" style="margin-top:10px" onclick="receberAtendimentoAgendaSistema(\''+String(item.id).replace(/'/g,"\\'")+'\')">💰 Receber este atendimento</button>');
+        }
+      }catch(e){}
+      return r;
+    };
+    try{ renderPainelEdicaoAgenda=window.renderPainelEdicaoAgenda; }catch(e){}
+  }
+
+  const abrirTelaFin=window.abrirTela;
+  window.abrirTela=function(id){
+    const r=abrirTelaFin.apply(this,arguments);
+    if(id==="financeiro") setTimeout(function(){ try{ renderFinanceiroPro(); }catch(e){} },80);
+    if(id==="configuracoes") setTimeout(function(){ try{ montarTaxasConfig(); }catch(e){} },200);
+    return r;
+  };
+  try{ abrirTela=window.abrirTela; }catch(e){}
+})();
+</script>
+<script>
+/* Configurações da clínica guardadas no Supabase (tabela clinic_settings), para valerem em todos os aparelhos */
+(function(){
+  const CHAVES=["taxasMaquininha","despesasFixas","profissionaisTermo"];
+  const pendentes={}; let timer=null;
+  function online(){ try{ const o=configOnlineSistema(); return o && o.ativo && o.clinicId ? o : null; }catch(e){ return null; } }
+  async function enviar(){
+    timer=null; const o=online(); if(!o) return;
+    let db=null; try{ db=clienteSupabaseSistema(); }catch(e){} if(!db) return;
+    const chaves=Object.keys(pendentes); chaves.forEach(function(k){ delete pendentes[k]; });
+    for(const k of chaves){
+      try{
+        const valor=JSON.parse(localStorage.getItem(chaveLocalSistema(k))||"[]");
+        const r=await db.from("clinic_settings").upsert({clinic_id:o.clinicId,key:k,value:valor,updated_at:new Date().toISOString()},{onConflict:"clinic_id,key"});
+        if(r && r.error) console.warn("Config online ("+k+"):",r.error.message);
+      }catch(e){ console.warn("Config online:",e); }
+    }
+  }
+  window.salvarConfigClinicaSistema=function(k,v){
+    set(k,v);
+    if(CHAVES.indexOf(k)>=0){ pendentes[k]=1; if(timer) clearTimeout(timer); timer=setTimeout(enviar,1200); }
+  };
+  async function baixar(){
+    const o=online(); if(!o) return;
+    let db=null; try{ db=clienteSupabaseSistema(); }catch(e){} if(!db) return;
+    try{
+      const r=await db.from("clinic_settings").select("key,value").eq("clinic_id",o.clinicId);
+      if(r.error){ console.warn("Config online (baixar):",r.error.message); return; }
+      const online={}; (r.data||[]).forEach(function(x){ online[x.key]=x.value; });
+      CHAVES.forEach(function(k){
+        if(Array.isArray(online[k])) set(k,online[k]);
+        else if((get(k)||[]).length){ pendentes[k]=1; }
+      });
+      if(Object.keys(pendentes).length) enviar();
+      try{ renderFinanceiroPro(); }catch(e){}
+    }catch(e){ console.warn("Config online (baixar):",e); }
+  }
+  window.baixarConfigClinicaOnlineSistema=baixar;
+  const sincBase=window.sincronizarAoEntrarSistema;
+  if(typeof sincBase==="function"){
+    window.sincronizarAoEntrarSistema=async function(){
+      const r=await sincBase.apply(this,arguments);
+      try{ await baixar(); }catch(e){}
+      return r;
+    };
+  }
+  const baixarTudoBase=window.baixarTudoBasicoOnlineSistema;
+  window.baixarTudoBasicoOnlineSistema=async function(){
+    const r=await baixarTudoBase.apply(this,arguments);
+    try{ await baixar(); }catch(e){}
+    return r;
+  };
+  try{ baixarTudoBasicoOnlineSistema=window.baixarTudoBasicoOnlineSistema; }catch(e){}
 })();
 </script>
 </body>

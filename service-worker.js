@@ -3,7 +3,7 @@
    Quando sai uma versão nova, ele só avisa ("Atualização disponível").
    A versão nova só é baixada quando a pessoa clica em "Atualizar agora".
    IMPORTANTE: a cada publicação, troque o número em VERSAO_APP abaixo. */
-const VERSAO_APP = "2026-12-18-v13";
+const VERSAO_APP = "2026-12-18-v14";
 const CACHE_NAME = "gestao-estetica-pro-" + VERSAO_APP;
 const ARQUIVOS_PEQUENOS = [
   "./manifest.webmanifest",

@@ -17993,6 +17993,259 @@ document.addEventListener("DOMContentLoaded",function(){
   try{ abrirTela=window.abrirTela; }catch(e){}
 })();
 </script>
+<style>
+/* Agenda: melhorias (dez/2026) */
+#agenda .horarios .hora{transition:.15s ease;border-width:1.5px}
+#agenda .horarios .hora:not(.ocupado){background:#f3fbf5;border-color:#cfe9d6;color:#2f6b43}
+#agenda .horarios .hora:not(.ocupado):hover{background:#e3f5e8}
+#agenda .horarios .hora.ocupado{background:#fbeaea;border-color:#efc5c5;color:#8a3b3b;cursor:pointer}
+#agenda .horarios .hora.bloqueado{background:#eeeeee;border-color:#d6d6d6;color:#666}
+#agenda .horarios .hora.selecionado-agenda{background:linear-gradient(135deg,#d9a15f,#b8893b)!important;border-color:#b8893b!important;color:#fff!important}
+#agenda .horarios .hora.nao-cabe{opacity:.55}
+.agenda-legenda{display:flex;flex-wrap:wrap;gap:12px;font-size:13px;margin:4px 0 10px;color:#666}
+.agenda-legenda span::before{content:"";display:inline-block;width:12px;height:12px;border-radius:4px;margin-right:5px;vertical-align:-1px;background:var(--c);border:1px solid rgba(0,0,0,.08)}
+.agenda-tipo-box{display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end;margin:6px 0 10px}
+.agenda-tipo-box label{display:flex;flex-direction:column;font-size:12px;color:#8a6a3b;gap:3px}
+.agenda-tipo-box select,.agenda-tipo-box input{min-width:120px}
+.agenda-resumo-horario{background:#fffaf5;border:1px solid #eedcc6;border-radius:12px;padding:10px 12px;margin:6px 0 10px;font-size:14px;color:#6b5434}
+.agenda-tag-tipo{display:inline-block;font-size:11px;border-radius:999px;padding:1px 7px;margin-top:2px;background:rgba(255,255,255,.7);border:1px solid rgba(0,0,0,.08)}
+.agenda-passo{font-weight:700;color:var(--gold);margin:12px 0 6px}
+</style>
+<script>
+(function(){
+  const TIPOS=["Primeira consulta / Avaliação","Procedimento","Retorno","Sessão de pacote (várias sessões)"];
+  function tipoDoItem(item){
+    if(!item) return {};
+    const p=(Array.isArray(item.procedimentos)&&item.procedimentos[0])||{};
+    return {tipo:item.tipoAtendimento||p.tipoAtendimento||"",sessao:item.sessao||p.sessao||"",total:item.totalSessoes||p.totalSessoes||""};
+  }
+  function textoTipo(item){
+    const t=tipoDoItem(item); if(!t.tipo) return "";
+    if(/pacote/i.test(t.tipo)) return "Sessão "+(t.sessao||"?")+(t.total?" de "+t.total:"");
+    if(/primeira/i.test(t.tipo)) return "1ª consulta";
+    return t.tipo;
+  }
+  window.textoTipoAgendaSistema=textoTipo;
+  function hm(min){ return String(Math.floor(min/60)).padStart(2,"0")+":"+String(min%60).padStart(2,"0"); }
+  function duracaoAtual(){ return Number(document.getElementById("ageDuracao")?.value||30); }
+  function dataAtual(){ return document.getElementById("ageData")?.value || dataAgendaAtual(); }
+  function cabeNoHorario(data,hora,duracao,ignorarId){
+    const ini=minutosAgenda(hora);
+    if(ini+duracao>fimExpedienteAgenda()) return {ok:false,motivo:"passa do horário de funcionamento"};
+    const c=validarConflitoAgenda(get("agenda"),ignorarId||null,data,hora,duracao);
+    if(c) return {ok:false,motivo:"conflita com "+(c.bloqueio?"um bloqueio":(c.paciente||"outro atendimento"))+" às "+c.hora};
+    return {ok:true};
+  }
+
+  /* Horário: só deixa escolher o que cabe */
+  const preencherHoraBase=window.preencherSelectHorariosAgenda;
+  window.preencherSelectHorariosAgenda=function(valor){
+    const r=preencherHoraBase.apply(this,arguments);
+    try{
+      const sel=document.getElementById("ageHora"); if(!sel) return r;
+      const data=dataAtual(), dur=duracaoAtual();
+      let primeiroLivre="";
+      [...sel.options].forEach(function(o){
+        const c=cabeNoHorario(data,o.value,dur);
+        o.disabled=!c.ok;
+        o.textContent=o.value+(c.ok?"":" — ocupado");
+        if(c.ok && !primeiroLivre) primeiroLivre=o.value;
+      });
+      if(sel.selectedOptions[0] && sel.selectedOptions[0].disabled && primeiroLivre) sel.value=primeiroLivre;
+    }catch(e){}
+    return r;
+  };
+  try{ preencherSelectHorariosAgenda=window.preencherSelectHorariosAgenda; }catch(e){}
+
+  function marcarSelecaoNaGrade(){
+    const grade=document.getElementById("gradeHorarios"); if(!grade) return;
+    const hora=document.getElementById("ageHora")?.value||"";
+    const ini=minutosAgenda(hora), fim=ini+duracaoAtual();
+    const data=dataAtual(), dur=duracaoAtual();
+    grade.querySelectorAll(".hora").forEach(function(b){
+      const h=(b.textContent||"").trim().slice(0,5);
+      b.classList.remove("selecionado-agenda","nao-cabe");
+      if(b.classList.contains("ocupado")) return;
+      const m=minutosAgenda(h);
+      if(hora && m>=ini && m<fim) b.classList.add("selecionado-agenda");
+      if(!cabeNoHorario(data,h,dur).ok) b.classList.add("nao-cabe");
+    });
+    const resumo=document.getElementById("agendaResumoHorario");
+    if(resumo){
+      const c=hora?cabeNoHorario(data,hora,dur):{ok:false};
+      resumo.innerHTML=hora ? (c.ok ? "Horário escolhido: <b>"+formatarDataAgenda(data)+", das "+hora+" às "+hm(fim)+"</b> ("+(dur/30)+" bloco(s) de 30 min)." : "O horário "+hora+" não está disponível: "+c.motivo+".") : "Escolha um horário livre na grade ao lado.";
+    }
+  }
+  window.marcarSelecaoAgendaSistema=marcarSelecaoNaGrade;
+
+  const renderHorariosBase=window.renderHorariosSeguro;
+  window.renderHorariosSeguro=function(dataVisual){
+    const r=renderHorariosBase.apply(this,arguments);
+    try{
+      const grade=document.getElementById("gradeHorarios");
+      const data=dataVisual||dataAgendaAtual();
+      const ag=get("agenda").filter(function(a){ return a.data===data; });
+      grade.querySelectorAll(".hora.ocupado").forEach(function(b){
+        const h=(b.textContent||"").trim().slice(0,5);
+        const item=encontrarOcupacaoAgenda(ag,h);
+        const t=item && !item.bloqueio ? textoTipo(item) : "";
+        if(t && minutosAgenda(item.hora)===minutosAgenda(h) && !b.querySelector(".agenda-tag-tipo")) b.insertAdjacentHTML("beforeend",'<br><span class="agenda-tag-tipo">'+escapeHtmlText(t)+'</span>');
+      });
+      if(!dataVisual || dataVisual===dataAtual()) marcarSelecaoNaGrade();
+    }catch(e){}
+    return r;
+  };
+  try{ renderHorariosSeguro=window.renderHorariosSeguro; }catch(e){}
+
+  const selecionarHoraBase=window.selecionarHorarioSeguro;
+  window.selecionarHorarioSeguro=function(h,data){
+    const c=cabeNoHorario(data||dataAtual(),h,duracaoAtual());
+    if(!c.ok){
+      alert("Esse horário não cabe para um atendimento de "+formatarDuracaoAgenda(duracaoAtual())+": "+c.motivo+". Escolha outro horário ou diminua a duração.");
+      return;
+    }
+    const r=selecionarHoraBase.apply(this,arguments);
+    try{ preencherSelectHorariosAgenda(h); document.getElementById("ageHora").value=h; marcarSelecaoNaGrade(); }catch(e){}
+    return r;
+  };
+  try{ selecionarHorarioSeguro=window.selecionarHorarioSeguro; }catch(e){}
+
+  /* Tipo de atendimento e sessões */
+  function sugerirSessao(){
+    const pac=document.getElementById("agePaciente")?.value||"";
+    const proc=(coletarProcedimentosAgendaFormulario()[0]||{}).procedimento||"";
+    const ant=get("agenda").filter(function(a){ const t=tipoDoItem(a); return a.paciente===pac && /pacote/i.test(t.tipo) && (a.proc||"")===proc; });
+    let total=""; ant.forEach(function(a){ const t=tipoDoItem(a); if(t.total) total=t.total; });
+    return {sessao:ant.length+1,total:total};
+  }
+  window.mudarTipoAgendaSistema=function(){
+    const tipo=document.getElementById("ageTipo")?.value||"";
+    const box=document.getElementById("ageSessaoBox");
+    const pacote=/pacote/i.test(tipo);
+    if(box) box.style.display=pacote?"":"none";
+    if(pacote){
+      const s=sugerirSessao();
+      const n=document.getElementById("ageSessao"), t=document.getElementById("ageTotalSessoes");
+      if(n && !n.value) n.value=s.sessao;
+      if(t && !t.value && s.total) t.value=s.total;
+    }
+  };
+
+  function organizarAgenda(){
+    const tela=document.getElementById("agenda"); if(!tela) return;
+    const box=tela.querySelector(".box"); if(!box) return;
+    const card=box.querySelector(".anamnese-paciente-card");
+    if(card){
+      card.querySelectorAll(":scope > div > p,.prontuario-kicker").forEach(function(el){ el.style.display="none"; });
+      const h=card.querySelector("h3"); if(h) h.textContent="1. Paciente";
+      const campo=document.getElementById("buscaAgendaPaciente"); if(campo) campo.placeholder="Localizar paciente (nome, CPF ou telefone)";
+    }
+    const linha=document.getElementById("ageData")?.closest(".form-row");
+    if(linha && !document.getElementById("ageTipo")){
+      linha.insertAdjacentHTML("beforebegin",'<div class="agenda-passo">2. Data, horário e duração</div>');
+      linha.insertAdjacentHTML("afterend",
+        '<div id="agendaResumoHorario" class="agenda-resumo-horario">Escolha um horário livre na grade ao lado.</div>'+
+        '<div class="agenda-passo">3. Tipo de atendimento</div>'+
+        '<div class="agenda-tipo-box"><label>Tipo<select id="ageTipo" onchange="mudarTipoAgendaSistema()">'+TIPOS.map(function(t){ return '<option>'+t+'</option>'; }).join("")+'</select></label>'+
+        '<span id="ageSessaoBox" style="display:none;gap:10px" class="agenda-tipo-box"><label>Sessão nº<input id="ageSessao" type="number" min="1" style="width:90px"></label><label>de (total)<input id="ageTotalSessoes" type="number" min="1" style="width:90px"></label></span></div>');
+      const proc=box.querySelector(".agenda-procedimentos-box h3"); if(proc) proc.textContent="4. Procedimentos deste atendimento";
+      const dur=document.getElementById("ageDuracao");
+      if(dur) dur.addEventListener("change",function(){ preencherSelectHorariosAgenda(); marcarSelecaoNaGrade(); });
+      const hora=document.getElementById("ageHora");
+      if(hora) hora.addEventListener("change",marcarSelecaoNaGrade);
+      const data=document.getElementById("ageData");
+      if(data) data.addEventListener("change",function(){ preencherSelectHorariosAgenda(); marcarSelecaoNaGrade(); });
+    }
+    const topo=tela.querySelector(".agenda-calendario-topo p");
+    if(topo) topo.textContent="Clique no dia e depois no horário livre. Verde = livre · vermelho = ocupado · cinza = bloqueado.";
+    const tit=document.getElementById("agendaHorariosTitulo");
+    if(tit && !document.getElementById("agendaLegenda")) tit.insertAdjacentHTML("afterend",'<div id="agendaLegenda" class="agenda-legenda"><span style="--c:#f3fbf5">Livre</span><span style="--c:#fbeaea">Ocupado</span><span style="--c:#eeeeee">Bloqueado</span><span style="--c:#c99a5b">Seu horário escolhido</span></div>');
+  }
+  window.organizarAgendaSistema=organizarAgenda;
+
+  /* Ao abrir a Agenda, busca no online os horários marcados em outros aparelhos. Ao salvar, guarda o tipo. */
+  async function atualizarAgendaDoOnline(){
+    try{
+      const online=configOnlineSistema();
+      if(!online || !online.ativo || !online.clinicId) return;
+      await Promise.race([baixarAgendaOnlineSistema(), new Promise(function(res){ setTimeout(res,8000); })]);
+    }catch(e){}
+  }
+  const salvarAgendaBase=window.salvarAgenda;
+  window.salvarAgenda=function(){
+    const tipo=document.getElementById("ageTipo")?.value||"";
+    const pacote=/pacote/i.test(tipo);
+    const sessao=pacote?(document.getElementById("ageSessao")?.value||""):"";
+    const total=pacote?(document.getElementById("ageTotalSessoes")?.value||""):"";
+    const antes=get("agenda").length;
+    const r=salvarAgendaBase.apply(this,arguments);
+    try{
+      const lista=get("agenda");
+      if(lista.length>antes){
+        const novo=lista[lista.length-1];
+        novo.tipoAtendimento=tipo; novo.sessao=sessao; novo.totalSessoes=total;
+        if(Array.isArray(novo.procedimentos)&&novo.procedimentos[0]){ novo.procedimentos[0].tipoAtendimento=tipo; novo.procedimentos[0].sessao=sessao; novo.procedimentos[0].totalSessoes=total; }
+        set("agenda",lista);
+        try{ sincronizarModuloAposSalvarSistema("agenda"); }catch(e){}
+        const s=document.getElementById("ageSessao"); if(s) s.value="";
+        renderHorariosSeguro();
+      }
+    }catch(e){ console.warn("Tipo do agendamento:",e); }
+    return r;
+  };
+  try{ salvarAgenda=window.salvarAgenda; }catch(e){}
+
+  /* Edição: mostra e altera o tipo */
+  const painelBase=window.renderPainelEdicaoAgenda;
+  window.renderPainelEdicaoAgenda=function(item){
+    const r=painelBase.apply(this,arguments);
+    try{
+      if(item && !item.bloqueio){
+        const t=tipoDoItem(item);
+        const ref=document.getElementById("agendaEditObs");
+        if(ref && !document.getElementById("agendaEditTipo")){
+          ref.insertAdjacentHTML("beforebegin",'<div class="agenda-tipo-box"><label>Tipo de atendimento<select id="agendaEditTipo">'+TIPOS.map(function(x){ return '<option'+(x===t.tipo?' selected':'')+'>'+x+'</option>'; }).join("")+'</select></label><label>Sessão nº<input id="agendaEditSessao" type="number" min="1" value="'+escapeHtmlAttr(t.sessao||"")+'" style="width:90px"></label><label>de (total)<input id="agendaEditTotal" type="number" min="1" value="'+escapeHtmlAttr(t.total||"")+'" style="width:90px"></label></div>');
+        }
+      }
+    }catch(e){}
+    return r;
+  };
+  try{ renderPainelEdicaoAgenda=window.renderPainelEdicaoAgenda; }catch(e){}
+  const alterarBase=window.salvarAlteracaoAgenda;
+  window.salvarAlteracaoAgenda=function(id){
+    const tipo=document.getElementById("agendaEditTipo")?.value;
+    const sessao=document.getElementById("agendaEditSessao")?.value||"";
+    const total=document.getElementById("agendaEditTotal")?.value||"";
+    const r=alterarBase.apply(this,arguments);
+    try{
+      if(tipo!==undefined){
+        const lista=get("agenda"); const it=lista.find(function(x){ return String(x.id)===String(id); });
+        if(it){
+          const pac=/pacote/i.test(tipo);
+          it.tipoAtendimento=tipo; it.sessao=pac?sessao:""; it.totalSessoes=pac?total:"";
+          if(Array.isArray(it.procedimentos)&&it.procedimentos[0]){ it.procedimentos[0].tipoAtendimento=tipo; it.procedimentos[0].sessao=it.sessao; it.procedimentos[0].totalSessoes=it.totalSessoes; }
+          set("agenda",lista);
+          try{ sincronizarModuloAposSalvarSistema("agenda"); }catch(e){}
+          renderHorariosSeguro();
+        }
+      }
+    }catch(e){}
+    return r;
+  };
+  try{ salvarAlteracaoAgenda=window.salvarAlteracaoAgenda; }catch(e){}
+
+  const abrirTelaBaseAgenda=window.abrirTela;
+  window.abrirTela=function(id,b){
+    const r=abrirTelaBaseAgenda.apply(this,arguments);
+    if(id==="agenda"){
+      setTimeout(function(){ try{ organizarAgenda(); renderHorariosSeguro(); }catch(e){} },120);
+      atualizarAgendaDoOnline().then(function(){ try{ renderCalendarioAgenda(); renderHorariosSeguro(); }catch(e){} });
+    }
+    return r;
+  };
+  try{ abrirTela=window.abrirTela; }catch(e){}
+})();
+</script>
 </body>
 </html>
 

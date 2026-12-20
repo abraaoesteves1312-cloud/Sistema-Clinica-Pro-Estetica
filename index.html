@@ -20895,7 +20895,9 @@ document.addEventListener("DOMContentLoaded",function(){
     const dias=["Dom","Seg","Ter","Qua","Qui","Sex","Sáb"]; const pd=[0,0,0,0,0,0,0]; const ph={};
     ag.forEach(x=>{ const d=new Date(String(x.data)+"T12:00:00").getDay(); if(!isNaN(d)) pd[d]++; const hh=String(x.hora||"").slice(0,2); if(hh) ph[hh]=(ph[hh]||0)+1; });
     const topH=Object.entries(ph).sort((a,b)=>b[1]-a[1]).slice(0,3).map(([k,v])=>k+"h ("+v+")").join(", ");
-    h+=`<section class="rel-bloco"><h3>📅 Agenda do período</h3><div class="rel-mini"><span><b>${ag.length}</b> agendamento(s)</span><span><b>${atend}</b> marcados como atendidos</span>${agPass.length-atend>0?`<span><b>${agPass.length-atend}</b> já passaram sem marcar atendido</span>`:""}</div>${barrinhas(dias.map((d,i)=>[d,{n:pd[i],v:pd[i]}]).filter(x=>x[1].n),o=>o.n)}${topH?`<p class="rel-exp">Horários mais cheios: ${topH}</p>`:""}</section>`;
+    const faltasP=agPass.filter(x=>/faltou/i.test(x.status||"")); const semMarcarP=agPass.filter(x=>!/atendido|faltou/i.test(x.status||"")).length;
+    const faltosos=ranking(faltasP,x=>x.paciente,()=>0).sort((a,b)=>b[1].n-a[1].n).filter(x=>x[1].n>0);
+    h+=`<section class="rel-bloco"><h3>📅 Agenda do período</h3><div class="rel-mini"><span><b>${ag.length}</b> agendamento(s)</span><span><b>${atend}</b> atendidos</span><span><b>${faltasP.length}</b> falta(s)${agPass.length?" ("+Math.round(faltasP.length/agPass.length*100)+"%)":""}</span>${semMarcarP>0?`<span><b>${semMarcarP}</b> já passaram sem marcar atendido ou falta</span>`:""}</div>${faltosos.length?`<div class="rel-sub">Quem mais faltou</div>${barrinhas(faltosos.map(([k,o])=>[k,{n:o.n,v:o.n}]),o=>o.n+" falta(s)")}`:""}${barrinhas(dias.map((d,i)=>[d,{n:pd[i],v:pd[i]}]).filter(x=>x[1].n),o=>o.n)}${topH?`<p class="rel-exp">Horários mais cheios: ${topH}</p>`:""}</section>`;
     const lim=new Date(); lim.setDate(lim.getDate()-90); const limIso=iso(lim);
     const sumidas=pacs.map(p=>({p,u:(at[norm(p.nome)]||{}).ultima||""})).filter(x=>x.u && x.u<limIso).sort((a,b)=>b.u.localeCompare(a.u));
     let conf={}; try{ conf=configSistema()||{}; }catch(e){}
@@ -20989,18 +20991,23 @@ document.addEventListener("DOMContentLoaded",function(){
   function botaoNav(id){ return [...document.querySelectorAll(".nav button")].find(b=>(b.getAttribute("onclick")||"").includes("'"+id+"'")); }
   window.iniIrSistema=function(id){ const b=botaoNav(id); try{ abrirTela(id,b||undefined); }catch(e){ try{ abrirPorId(id); }catch(_){} } };
   window.iniAbrirPacienteSistema=function(nome){ try{ abrirPacienteLocalizado(decodeURIComponent(nome),"prontuario"); }catch(e){} };
-  window.iniAtendidoSistema=function(id){ const l=G("agenda"); const a=l.find(x=>String(x.id)===String(id)); if(!a) return; a.status=/atendido/i.test(a.status||"")?"":"Atendido"; a.atendidoEm=a.status?new Date().toISOString():""; set("agenda",l); try{ sincronizarModuloAposSalvarSistema("agenda"); }catch(e){} render(); };
+  function mudarStatus(id,novo){ const l=G("agenda"); const a=l.find(x=>String(x.id)===String(id)); if(!a) return; const atual=String(a.status||""); a.status=(atual.toLowerCase()===novo.toLowerCase())?(novo==="Atendido"&&a.confirmadoEm?"Confirmado":""):novo; if(novo==="Confirmado") a.confirmadoEm=a.status?new Date().toISOString():""; if(novo==="Atendido") a.atendidoEm=a.status==="Atendido"?new Date().toISOString():""; if(novo==="Faltou") a.faltouEm=a.status==="Faltou"?new Date().toISOString():""; set("agenda",l); try{ sincronizarModuloAposSalvarSistema("agenda"); }catch(e){} render(); }
+  window.iniAtendidoSistema=function(id){ mudarStatus(id,"Atendido"); };
+  window.iniConfirmouSistema=function(id){ mudarStatus(id,"Confirmado"); };
+  window.iniFaltouSistema=function(id){ mudarStatus(id,"Faltou"); };
 
   function linhaAgenda(a,agoraHM,proximoId,modo){
-    const p=proc(a); const pac=pacPorNome(a.paciente); const feito=/atendido/i.test(a.status||"");
+    const p=proc(a); const pac=pacPorNome(a.paciente); const st=String(a.status||""); const feito=/atendido/i.test(st); const conf=/confirmad/i.test(st); const faltou=/faltou/i.test(st);
     const msg=modo==="amanha"
       ? `Olá, ${String(a.paciente||"").split(" ")[0]}! Passando para lembrar do seu horário amanhã às ${a.hora}${p.prof?" com "+p.prof:""} (${p.nome}) na ${clinica()}. Podemos confirmar?${emojiWhatsSistema(" 😊")}`
       : `Olá, ${String(a.paciente||"").split(" ")[0]}! Confirmando seu horário hoje às ${a.hora}${p.prof?" com "+p.prof:""} (${p.nome}) na ${clinica()}. Podemos confirmar?${emojiWhatsSistema(" 😊")}`;
     const link=wa(pac.whats||pac.tel,msg);
-    return `<div class="ini-ag ${feito?"feito":""} ${String(a.id)===String(proximoId)?"proximo":""}">
+    const idj=String(a.id).replace(/'/g,"");
+    const etq=feito?'<i class="ini-st atendido">✅ Atendido</i>':(faltou?'<i class="ini-st faltou">❌ Faltou</i>':(conf?'<i class="ini-st confirmado">👍 Confirmado</i>':(modo!=="amanha"?'<i class="ini-st pendente">⏳ Aguardando confirmação</i>':"")));
+    return `<div class="ini-ag ${feito?"feito":""} ${faltou?"faltou":""} ${String(a.id)===String(proximoId)?"proximo":""}">
       <div class="ini-hora">${esc(a.hora||"--:--")}${String(a.id)===String(proximoId)?'<small>próximo</small>':""}</div>
-      <div class="ini-ag-info"><b>${esc(a.paciente||"Paciente")}</b><span>${esc(p.nome)}${p.prof?" · "+esc(p.prof):""}${a.tipoAtendimento?" · "+esc(a.tipoAtendimento):""}</span></div>
-      <div class="ini-ag-acoes">${link?`<a class="btn-light" target="_blank" rel="noopener" href="${link}">💬 ${modo==="amanha"?"Lembrar":"Confirmar"}</a>`:""}${modo!=="amanha"?`<button type="button" class="btn-light" onclick="iniAbrirPacienteSistema('${encodeURIComponent(a.paciente||"")}')">Abrir central</button><button type="button" class="${feito?"btn-light":"btn-main"}" onclick="iniAtendidoSistema('${String(a.id).replace(/'/g,"")}')">${feito?"✅ Atendido":"Marcar atendido"}</button>`:""}</div></div>`;
+      <div class="ini-ag-info"><b>${esc(a.paciente||"Paciente")}</b><span>${esc(p.nome)}${p.prof?" · "+esc(p.prof):""}${a.tipoAtendimento?" · "+esc(a.tipoAtendimento):""}</span>${etq}</div>
+      <div class="ini-ag-acoes">${link&&!feito&&!faltou?`<a class="btn-light" target="_blank" rel="noopener" href="${link}">💬 ${modo==="amanha"?"Lembrar":"Confirmar"}</a>`:""}${!feito&&!faltou?`<button type="button" class="btn-light ${conf?"ativo-conf":""}" onclick="iniConfirmouSistema('${idj}')">👍 ${conf?"Confirmado":"Confirmou"}</button>`:""}${modo!=="amanha"?`<button type="button" class="btn-light" onclick="iniAbrirPacienteSistema('${encodeURIComponent(a.paciente||"")}')">Abrir central</button>${!faltou?`<button type="button" class="${feito?"btn-light":"btn-main"}" onclick="iniAtendidoSistema('${idj}')">${feito?"Desfazer atendido":"Marcar atendido"}</button>`:""}${!feito?`<button type="button" class="btn-light ini-btn-falta" onclick="iniFaltouSistema('${idj}')">${faltou?"Desfazer falta":"Faltou"}</button>`:""}`:""}</div></div>`;
   }
 
   function render(){
@@ -21019,9 +21026,9 @@ document.addEventListener("DOMContentLoaded",function(){
     html+='<div class="ini-grade">';
     if(pode("agenda")){
       const deHoje=ag.filter(a=>a.data===hoje).sort((a,b)=>String(a.hora).localeCompare(String(b.hora)));
-      const prox=deHoje.find(a=>String(a.hora||"")>=hm && !/atendido/i.test(a.status||""));
-      const feitos=deHoje.filter(a=>/atendido/i.test(a.status||"")).length;
-      html+=`<section class="ini-bloco ini-largo"><div class="ini-bloco-topo"><h3>📅 Agenda de hoje</h3><span>${deHoje.length} horário(s)${deHoje.length?" · "+feitos+" atendido(s)":""}</span></div>${deHoje.length?deHoje.map(a=>linhaAgenda(a,hm,prox&&prox.id,"hoje")).join(""):`<div class="ini-vazio">Nenhum horário marcado para hoje. <button type="button" class="btn-light" onclick="iniIrSistema('agenda')">Abrir agenda</button></div>`}`;
+      const prox=deHoje.find(a=>String(a.hora||"")>=hm && !/atendido|faltou/i.test(a.status||""));
+      const feitos=deHoje.filter(a=>/atendido/i.test(a.status||"")).length; const confs=deHoje.filter(a=>/confirmad|atendido/i.test(a.status||"")).length; const faltas=deHoje.filter(a=>/faltou/i.test(a.status||"")).length;
+      html+=`<section class="ini-bloco ini-largo"><div class="ini-bloco-topo"><h3>📅 Agenda de hoje</h3><span>${deHoje.length} horário(s)${deHoje.length?" · "+confs+" confirmado(s) · "+feitos+" atendido(s)"+(faltas?" · "+faltas+" falta(s)":""):""}</span></div>${deHoje.length?deHoje.map(a=>linhaAgenda(a,hm,prox&&prox.id,"hoje")).join(""):`<div class="ini-vazio">Nenhum horário marcado para hoje. <button type="button" class="btn-light" onclick="iniIrSistema('agenda')">Abrir agenda</button></div>`}`;
       const deAmanha=ag.filter(a=>a.data===amanha).sort((a,b)=>String(a.hora).localeCompare(String(b.hora)));
       if(deAmanha.length) html+=`<details class="ini-amanha"><summary>Amanhã: ${deAmanha.length} horário(s) — clique para mandar o lembrete</summary>${deAmanha.map(a=>linhaAgenda(a,hm,null,"amanha")).join("")}</details>`;
       html+=`</section>`;
@@ -21082,6 +21089,13 @@ document.addEventListener("DOMContentLoaded",function(){
   setTimeout(()=>{ try{ render(); }catch(e){} },1800);
 })();
 </script>
+<style>
+.ini-st{display:inline-block;margin:4px 0 0 6px;font-style:normal;font-size:12px;font-weight:bold;padding:2px 10px;border-radius:999px}
+.ini-st.confirmado{background:#e9f7ef;color:#287a45}.ini-st.atendido{background:#eef3fb;color:#2c4a6e}.ini-st.faltou{background:#fdecea;color:#9f2f2f}.ini-st.pendente{background:#fff3cd;color:#856404}
+.ini-ag.faltou{opacity:.6}
+.ini-ag-acoes .ativo-conf{background:#e9f7ef!important;color:#287a45!important;border-color:#bfe3cc!important}
+.ini-ag-acoes .ini-btn-falta{color:#9f2f2f!important}
+</style>
 </body>
 </html>
 

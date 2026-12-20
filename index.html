@@ -2135,7 +2135,7 @@ body > #resultadoPacientes{
   <div class="topbar"><div><h1 id="tituloTela">Início</h1><p>Fluxo organizado: cadastro, central do paciente, agenda, atendimento e financeiro.</p></div><div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><div class="user-pill"><div class="avatar">A</div> Administrador</div><button class="btn-light" onclick="abrirPorId('dashboard')">Início</button><button class="btn-light" onclick="sairSistema()">Sair</button></div></div>
 
   <div id="dashboard" class="screen active">
-   <div class="hero-grid"><div class="welcome"><span class="badge"> Versão 2.0 - </span><h2>Gestão Estética Pro <span>mais profissional</span></h2><p>Acompanhe cada paciente com segurança, organização e excelência.</p></div><div class="panel"><h2>Ações rápidas</h2><div class="list"><button class="btn-light" onclick="abrirNovoPacienteRapido()">+ Novo paciente</button><button class="btn-light" onclick="abrirPorId('financeiro')">Financeiro</button><button class="btn-light" onclick="abrirPorId('agenda')">Agendamento</button><button class="btn-light" onclick="abrirLocalizarPacienteRapido()">Localizar paciente</button></div></div></div>
+   <div class="hero-grid"><div class="welcome"><span class="badge">Versão 2.0</span><h2>Gestão Estética Pro <span>mais profissional</span></h2><p>Acompanhe cada paciente com segurança, organização e excelência.</p></div><div class="panel"><h2>Ações rápidas</h2><div class="list"><button class="btn-light" onclick="abrirNovoPacienteRapido()">+ Novo paciente</button><button class="btn-light" onclick="abrirPorId('financeiro')">Financeiro</button><button class="btn-light" onclick="abrirPorId('agenda')">Agendamento</button><button class="btn-light" onclick="abrirLocalizarPacienteRapido()">Localizar paciente</button></div></div></div>
    <div class="grid"><div class="card dashboard-card-atalho" onclick="abrirPorId('pacientes')" title="Abrir gerenciamento de pacientes"><h3>Pacientes</h3><strong id="kpiPac">0</strong><p>cadastros completos · clique para gerenciar</p></div><div class="card dashboard-card-atalho" onclick="abrirPorId('prontuario')" title="Abrir central do paciente"><h3>Fichas clínicas</h3><strong id="kpiAna">0</strong><p>anamneses salvas dentro da central</p></div><div class="card dashboard-card-atalho" onclick="abrirPorId('autorizacoes')" title="Abrir autorizações"><h3>Autorizações</h3><strong id="kpiAut">0</strong><p>termos gerados e assinados</p></div><div class="card dashboard-card-atalho" onclick="abrirPorId('agenda')" title="Abrir agenda"><h3>Agenda</h3><strong id="kpiAge">0</strong><p>horários marcados</p></div><div class="card dashboard-card-atalho" onclick="abrirPorId('prontuario')" title="Abrir evolução na central"><h3>Evoluções</h3><strong id="kpiEvo">0</strong><p>registros clínicos dentro da central</p></div><div class="card dashboard-card-atalho" onclick="abrirPorId('financeiro')" title="Abrir financeiro"><h3>Financeiro</h3><strong id="kpiFin">R$ 0,00</strong><p>entradas do mês</p></div></div>
    <section class="dashboard-fluxo">
     <div class="dashboard-fluxo-topo">
@@ -20924,6 +20924,156 @@ document.addEventListener("DOMContentLoaded",function(){
     window.abrirTela=function(id){ const r=abrirBase.apply(this,arguments); if(id==="relatorios") setTimeout(()=>{ try{ render(); const b=document.querySelector('#relatorios button[onclick="gerarRelatorio()"]'); if(b) b.innerText="🔄 Atualizar"; }catch(e){ console.warn("Relatórios:",e); } },80); return r; };
     try{ abrirTela=window.abrirTela; }catch(e){}
   }
+})();
+</script>
+<style>
+/* v22 - Início */
+#dashboard.ini-v22 > .hero-grid,#dashboard.ini-v22 > .grid,#dashboard.ini-v22 > .panel,#dashboard.ini-v22 > .dashboard-fluxo{display:none!important}
+#dashboard.ini-v22.ini-mostrar-fluxo > .dashboard-fluxo{display:block!important;margin-top:14px}
+.ini-topo{display:flex;justify-content:space-between;align-items:flex-end;gap:14px;flex-wrap:wrap;background:#fff;border:1px solid var(--line);border-radius:22px;padding:18px 22px;margin-bottom:14px;box-shadow:var(--shadow)}
+.ini-topo h2{margin:0;font-size:26px;color:var(--gold)}.ini-topo p{margin:4px 0 0;color:var(--muted);text-transform:none}
+.ini-topo p::first-letter{text-transform:uppercase}
+.ini-rapidas{display:flex;gap:8px;flex-wrap:wrap}.ini-rapidas button{width:auto;padding:10px 14px}
+.ini-grade{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:14px}
+.ini-bloco{background:#fff;border:1px solid var(--line);border-radius:20px;padding:14px 16px;box-shadow:var(--shadow)}
+.ini-largo{grid-column:1/-1}
+.ini-bloco-topo{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px}
+.ini-bloco-topo h3{margin:0;font-size:17px;color:var(--text)}.ini-bloco-topo span{color:var(--muted);font-size:13px}
+.ini-ag{display:grid;grid-template-columns:70px 1fr auto;gap:12px;align-items:center;padding:10px 8px;border-top:1px dashed var(--line);border-radius:12px}
+.ini-ag.proximo{background:#fff8f0;border:1px solid #e6d3b3}
+.ini-ag.feito{opacity:.65}
+.ini-hora{font-size:20px;font-weight:bold;color:var(--gold);display:flex;flex-direction:column}
+.ini-hora small{font-size:11px;color:#8a6a3b;text-transform:uppercase}
+.ini-ag-info b{display:block;font-size:15px}.ini-ag-info span{font-size:13px;color:var(--muted)}
+.ini-ag-acoes{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
+.ini-ag-acoes a,.ini-ag-acoes button,.ini-linha a{width:auto;padding:8px 12px;font-size:13px;border-radius:12px;text-decoration:none;font-weight:bold}
+@media(max-width:800px){.ini-ag{grid-template-columns:60px 1fr}.ini-ag-acoes{grid-column:1/-1;justify-content:flex-start}}
+.ini-amanha{margin-top:10px;border:1px dashed var(--line);border-radius:14px;padding:8px 12px}
+.ini-amanha summary{cursor:pointer;font-weight:bold;font-size:13px;color:var(--muted)}
+.ini-vazio{color:var(--muted);font-size:14px;padding:6px 0;display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.ini-vazio button{width:auto;padding:8px 12px}
+.ini-vazio.ok{color:#287a45;font-weight:bold}
+.ini-at{display:flex;flex-direction:column;gap:2px;padding:10px 12px;border-radius:14px;margin-bottom:8px;cursor:pointer;font-size:14px}
+.ini-at span{font-size:12px;opacity:.85}
+.ini-at.fin{background:#fdecea;color:#7d2424}.ini-at.est{background:#fff3cd;color:#6b5004}.ini-at.age{background:#eef3fb;color:#2c4a6e}
+.ini-linha{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:8px 0;border-top:1px dashed var(--line)}
+.ini-linha small{display:block;color:var(--muted);font-size:12px}
+.ini-link{margin-top:8px;width:auto;padding:8px 12px;font-size:13px}
+.ini-nums{display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:8px}
+.ini-nums div{background:#fffaf7;border-radius:14px;padding:10px}.ini-nums span{display:block;font-size:12px;color:var(--muted)}.ini-nums b{font-size:20px}
+.ini-ajuda{margin-top:14px;background:none;border:none;color:var(--muted);font-size:13px;text-decoration:underline;cursor:pointer;width:auto;padding:4px}
+</style>
+<script>
+/* v22 - Início: a tela do dia */
+(function(){
+  function el(id){ return document.getElementById(id); }
+  function esc(v){ return String(v==null?"":v).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;"); }
+  function G(k){ try{ return get(k)||[]; }catch(e){ return []; } }
+  function R(v){ try{ return money(v); }catch(e){ return "R$ "+Number(v||0).toFixed(2); } }
+  function iso(d){ return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0"); }
+  function dataBR(s){ const m=String(s||"").match(/^(\d{4})-(\d{2})-(\d{2})/); return m?m[3]+"/"+m[2]:(s||""); }
+  function pode(t){ try{ return usuarioTemAcessoTela(t); }catch(e){ return true; } }
+  function dig(v){ return String(v||"").replace(/\D/g,""); }
+  function norm(v){ return String(v||"").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"").trim(); }
+  function pacPorNome(n){ const k=norm(n); return G("pacientes").find(p=>norm(p.nome)===k)||{}; }
+  function proc(a){ const p=(Array.isArray(a.procedimentos)&&a.procedimentos[0])||{}; return {nome:p.procedimento||a.proc||"Atendimento",prof:p.profissional||a.profissional||""}; }
+  function realizado(x){ try{ return statusFinanceiroRealizadoSistema(x); }catch(e){ return !/aberto|pendente/i.test(x.status||""); } }
+  function clinica(){ try{ return (configSistema()||{}).clinica||"clínica"; }catch(e){ return "clínica"; } }
+  function wa(tel,msg){ const w=dig(tel); return w?`https://wa.me/55${w}?text=${encodeURIComponent(msg)}`:""; }
+  function botaoNav(id){ return [...document.querySelectorAll(".nav button")].find(b=>(b.getAttribute("onclick")||"").includes("'"+id+"'")); }
+  window.iniIrSistema=function(id){ const b=botaoNav(id); try{ abrirTela(id,b||undefined); }catch(e){ try{ abrirPorId(id); }catch(_){} } };
+  window.iniAbrirPacienteSistema=function(nome){ try{ abrirPacienteLocalizado(decodeURIComponent(nome),"prontuario"); }catch(e){} };
+  window.iniAtendidoSistema=function(id){ const l=G("agenda"); const a=l.find(x=>String(x.id)===String(id)); if(!a) return; a.status=/atendido/i.test(a.status||"")?"":"Atendido"; a.atendidoEm=a.status?new Date().toISOString():""; set("agenda",l); try{ sincronizarModuloAposSalvarSistema("agenda"); }catch(e){} render(); };
+
+  function linhaAgenda(a,agoraHM,proximoId,modo){
+    const p=proc(a); const pac=pacPorNome(a.paciente); const feito=/atendido/i.test(a.status||"");
+    const msg=modo==="amanha"
+      ? `Olá, ${String(a.paciente||"").split(" ")[0]}! Passando para lembrar do seu horário amanhã às ${a.hora} (${p.nome}) na ${clinica()}. Podemos confirmar? 😊`
+      : `Olá, ${String(a.paciente||"").split(" ")[0]}! Confirmando seu horário hoje às ${a.hora} (${p.nome}) na ${clinica()}. Podemos confirmar? 😊`;
+    const link=wa(pac.whats||pac.tel,msg);
+    return `<div class="ini-ag ${feito?"feito":""} ${String(a.id)===String(proximoId)?"proximo":""}">
+      <div class="ini-hora">${esc(a.hora||"--:--")}${String(a.id)===String(proximoId)?'<small>próximo</small>':""}</div>
+      <div class="ini-ag-info"><b>${esc(a.paciente||"Paciente")}</b><span>${esc(p.nome)}${p.prof?" · "+esc(p.prof):""}${a.tipoAtendimento?" · "+esc(a.tipoAtendimento):""}</span></div>
+      <div class="ini-ag-acoes">${link?`<a class="btn-light" target="_blank" rel="noopener" href="${link}">💬 ${modo==="amanha"?"Lembrar":"Confirmar"}</a>`:""}${modo!=="amanha"?`<button type="button" class="btn-light" onclick="iniAbrirPacienteSistema('${encodeURIComponent(a.paciente||"")}')">Abrir central</button><button type="button" class="${feito?"btn-light":"btn-main"}" onclick="iniAtendidoSistema('${String(a.id).replace(/'/g,"")}')">${feito?"✅ Atendido":"Marcar atendido"}</button>`:""}</div></div>`;
+  }
+
+  function render(){
+    const dash=el("dashboard"); if(!dash) return;
+    dash.classList.add("ini-v22");
+    let box=el("inicioV22");
+    if(!box){ box=document.createElement("div"); box.id="inicioV22"; dash.insertBefore(box,dash.firstChild); }
+    const agora=new Date(); const hoje=iso(agora); const am=new Date(agora); am.setDate(am.getDate()+1); const amanha=iso(am);
+    const hm=String(agora.getHours()).padStart(2,"0")+":"+String(agora.getMinutes()).padStart(2,"0");
+    let u={}; try{ u=usuarioAtualSistema()||{}; }catch(e){}
+    const nome=String(u.nome||"").split(" ")[0]; const h=agora.getHours();
+    const saud=h<12?"Bom dia":(h<18?"Boa tarde":"Boa noite");
+    const dataLonga=agora.toLocaleDateString("pt-BR",{weekday:"long",day:"numeric",month:"long"});
+    let html=`<div class="ini-topo"><div><h2>${saud}${nome&&!/^administrador$/i.test(nome)?", "+esc(nome):""}!</h2><p>${esc(dataLonga)}${(()=>{ try{ const c=(configSistema()||{}).clinica; return c?" · "+esc(c):""; }catch(e){ return ""; } })()}</p></div><div class="ini-rapidas"><button type="button" class="btn-main" onclick="abrirNovoPacienteRapido()">+ Novo paciente</button>${pode("agenda")?`<button type="button" class="btn-light" onclick="iniIrSistema('agenda')">📅 Agendar</button>`:""}<button type="button" class="btn-light" onclick="abrirLocalizarPacienteRapido()">🔎 Localizar paciente</button>${pode("financeiro")?`<button type="button" class="btn-light" onclick="iniIrSistema('financeiro')">💰 Financeiro</button>`:""}</div></div>`;
+    const ag=G("agenda").filter(a=>!a.bloqueio);
+    html+='<div class="ini-grade">';
+    if(pode("agenda")){
+      const deHoje=ag.filter(a=>a.data===hoje).sort((a,b)=>String(a.hora).localeCompare(String(b.hora)));
+      const prox=deHoje.find(a=>String(a.hora||"")>=hm && !/atendido/i.test(a.status||""));
+      const feitos=deHoje.filter(a=>/atendido/i.test(a.status||"")).length;
+      html+=`<section class="ini-bloco ini-largo"><div class="ini-bloco-topo"><h3>📅 Agenda de hoje</h3><span>${deHoje.length} horário(s)${deHoje.length?" · "+feitos+" atendido(s)":""}</span></div>${deHoje.length?deHoje.map(a=>linhaAgenda(a,hm,prox&&prox.id,"hoje")).join(""):`<div class="ini-vazio">Nenhum horário marcado para hoje. <button type="button" class="btn-light" onclick="iniIrSistema('agenda')">Abrir agenda</button></div>`}`;
+      const deAmanha=ag.filter(a=>a.data===amanha).sort((a,b)=>String(a.hora).localeCompare(String(b.hora)));
+      if(deAmanha.length) html+=`<details class="ini-amanha"><summary>Amanhã: ${deAmanha.length} horário(s) — clique para mandar o lembrete</summary>${deAmanha.map(a=>linhaAgenda(a,hm,null,"amanha")).join("")}</details>`;
+      html+=`</section>`;
+    }
+    /* Precisa de atenção */
+    const at=[];
+    if(pode("financeiro")){
+      const abertos=G("financeiroPro").filter(x=>(x.tipo||"entrada")==="entrada" && !realizado(x) && !/cancel|estorn/i.test(x.status||"") && String(x.data||"")<=hoje);
+      if(abertos.length){ const tot=abertos.reduce((s,x)=>s+Number(x.valor||0),0); at.push(`<div class="ini-at fin" onclick="iniIrSistema('financeiro')">💸 <b>${abertos.length} pagamento(s) vencido(s) ou de hoje</b><span>${R(tot)} a receber · abrir Financeiro</span></div>`); }
+      const pagar=G("financeiroPro").filter(x=>x.tipo==="saida" && !realizado(x) && !/cancel/i.test(x.status||"") && String(x.data||"")<=hoje);
+      if(pagar.length){ const tot=pagar.reduce((s,x)=>s+Number(x.valor||0),0); at.push(`<div class="ini-at fin" onclick="iniIrSistema('financeiro')">🧾 <b>${pagar.length} conta(s) a pagar vencida(s) ou de hoje</b><span>${R(tot)}</span></div>`); }
+    }
+    if(pode("estoque")){
+      let repor=0,venc=0; G("estoque").forEach(x=>{ let s="ok"; try{ s=situacaoEstoquePro(x).id; }catch(e){} if(Number(x.min||0)>0 && Number(x.qtd||0)<=Number(x.min||0)) repor++; if(s==="vencendo"||s==="vencido") venc++; });
+      if(repor) at.push(`<div class="ini-at est" onclick="iniIrSistema('estoque')">🛒 <b>${repor} item(ns) para repor no estoque</b><span>abrir Estoque</span></div>`);
+      if(venc) at.push(`<div class="ini-at est" onclick="iniIrSistema('estoque')">⏰ <b>${venc} item(ns) vencendo ou vencido(s)</b><span>confira os lotes</span></div>`);
+    }
+    if(pode("agenda")){
+      const s7=new Date(agora); s7.setDate(s7.getDate()-7); const ini7=iso(s7);
+      const semMarcar=ag.filter(a=>a.data>=ini7 && a.data<hoje && !/atendido|falt|cancel/i.test(a.status||""));
+      if(semMarcar.length) at.push(`<div class="ini-at age" onclick="iniIrSistema('agenda')">📝 <b>${semMarcar.length} atendimento(s) dos últimos 7 dias sem marcar “Atendido”</b><span>confira se foram feitos e registre a evolução</span></div>`);
+    }
+    html+=`<section class="ini-bloco"><div class="ini-bloco-topo"><h3>⚠️ Precisa de atenção</h3></div>${at.length?at.join(""):'<div class="ini-vazio ok">✅ Tudo em dia por aqui.</div>'}</section>`;
+    /* Aniversariantes */
+    const mmdd=hoje.slice(5);
+    const aniv=G("pacientes").filter(p=>{ try{ if(!pacienteAtivoSistema(p)) return false; }catch(e){} return String(p.nasc||p.nascimento||"").slice(5,10)===mmdd; });
+    html+=`<section class="ini-bloco"><div class="ini-bloco-topo"><h3>🎂 Aniversariantes de hoje</h3></div>${aniv.length?aniv.map(p=>{ const l=wa(p.whats||p.tel,`Olá, ${String(p.nome||"").split(" ")[0]}! Hoje é o seu dia! 🎉 A equipe da ${clinica()} deseja um feliz aniversário, cheio de saúde e autoestima. 💛`); return `<div class="ini-linha"><b>${esc(p.nome)}</b>${l?`<a class="btn-light" target="_blank" rel="noopener" href="${l}">💬 Parabéns</a>`:""}</div>`; }).join(""):'<div class="ini-vazio">Nenhum aniversário hoje.</div>'}</section>`;
+    /* Retornos da semana */
+    if(pode("agenda")){
+      const s7=new Date(agora); s7.setDate(s7.getDate()+7); const fim=iso(s7);
+      const ret=ag.filter(a=>a.data>hoje && a.data<=fim && /retorno/i.test([a.tipoAtendimento,a.obs,proc(a).nome].join(" "))).sort((a,b)=>(a.data+a.hora).localeCompare(b.data+b.hora));
+      html+=`<section class="ini-bloco"><div class="ini-bloco-topo"><h3>🔁 Retornos dos próximos 7 dias</h3></div>${ret.length?ret.slice(0,8).map(a=>`<div class="ini-linha"><span><b>${esc(a.paciente)}</b><small>${dataBR(a.data)} às ${esc(a.hora||"")} · ${esc(proc(a).nome)}</small></span></div>`).join(""):'<div class="ini-vazio">Nenhum retorno marcado esta semana.</div>'}${pode("relatorios")?`<button type="button" class="btn-light ini-link" onclick="iniIrSistema('relatorios')">Ver quem precisa ser chamada de volta →</button>`:""}</section>`;
+    }
+    /* Números do mês */
+    if(pode("financeiro") || pode("relatorios")){
+      const m0=hoje.slice(0,7);
+      const ent=G("financeiroPro").filter(x=>String(x.data||"").slice(0,7)===m0 && (x.tipo||"entrada")==="entrada" && realizado(x));
+      const fat=ent.reduce((s,x)=>s+Number(x.valor||0),0);
+      const evo=G("evolucao").filter(x=>String(x.data||"").slice(0,7)===m0 && !x.adendoDe && !/^Correção\/adendo/.test(x.proc||"")).length;
+      const agMes=ag.filter(a=>String(a.data||"").slice(0,7)===m0).length;
+      html+=`<section class="ini-bloco ini-numeros"><div class="ini-bloco-topo"><h3>📊 Este mês</h3></div><div class="ini-nums">${pode("financeiro")?`<div><span>Faturamento</span><b>${R(fat)}</b></div>`:""}<div><span>Atendimentos</span><b>${Math.max(evo,ent.length)}</b></div><div><span>Agendamentos</span><b>${agMes}</b></div></div>${pode("relatorios")?`<button type="button" class="btn-light ini-link" onclick="iniIrSistema('relatorios')">Ver relatório completo →</button>`:""}</section>`;
+    }
+    html+='</div><button type="button" class="ini-ajuda" onclick="document.getElementById(\'dashboard\').classList.toggle(\'ini-mostrar-fluxo\')">❔ Como funciona o fluxo do atendimento</button>';
+    box.innerHTML=html;
+  }
+  window.renderInicioSistema=render;
+  const abrirBase=window.abrirTela;
+  if(typeof abrirBase==="function"){
+    window.abrirTela=function(id){ const r=abrirBase.apply(this,arguments); if(id==="dashboard") setTimeout(()=>{ try{ render(); }catch(e){ console.warn("Início:",e); } },60); return r; };
+    try{ abrirTela=window.abrirTela; }catch(e){}
+  }
+  const sincBase=window.sincronizarAoEntrarSistema;
+  if(typeof sincBase==="function"){
+    window.sincronizarAoEntrarSistema=async function(){ try{ render(); }catch(e){} const r=await sincBase.apply(this,arguments); try{ render(); }catch(e){} return r; };
+  }
+  setInterval(()=>{ try{ const d=el("dashboard"); if(d && d.classList.contains("active") && !document.hidden) render(); }catch(e){} },60000);
+  try{ render(); }catch(e){}
+  setTimeout(()=>{ try{ render(); }catch(e){} },1800);
 })();
 </script>
 </body>

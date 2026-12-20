@@ -2091,6 +2091,12 @@ body > #resultadoPacientes{
 
 </style>
 <style>/* Menu: "Central do paciente" fica dentro de Pacientes (botão escondido, tela continua funcionando) */.nav button.nav-oculto-sistema{display:none!important}</style>
+<script>
+/* Data de hoje no horário do Brasil (antes usava o horário de Londres e virava o dia às 21h) */
+/* Emoji nas mensagens do WhatsApp só no celular (o WhatsApp Web do computador mostra "�") */
+function emojiWhatsSistema(e){ return /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent||"")?e:""; }
+function hojeLocalSistema(){ const d=new Date(); return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0"); }
+</script>
 </head>
 <body>
 <section id="loginPage" class="login-page">
@@ -2638,7 +2644,7 @@ body > #resultadoPacientes{
 <button class="btn-main btn-fluxo" style="display:none" onclick="salvarAnamneseEContinuar()">Salvar anamnese e continuar</button><div id="listaAnamnese" class="list"></div></div>
 </div>
 
-  <div id="agenda" class="screen"><div class="box"><h2>Novo agendamento</h2><section class="anamnese-paciente-card"><div><span class="prontuario-kicker">Paciente do agendamento</span><h3>Localizar paciente</h3><p>Pesquise por nome, CPF ou telefone e selecione o cadastro antes de salvar o horário.</p></div><div class="anamnese-paciente-busca"><input id="buscaAgendaPaciente" placeholder="Digite nome, CPF ou telefone" oninput="buscarPacienteAgendaPro()"><div id="resultadoBuscaAgendaPaciente" class="prontuario-busca-resultados"></div><label class="campo-clinico"><span>Paciente selecionado</span><select id="agePaciente"></select></label></div></section><div class="form-row"><input id="ageData" type="date" onchange="renderCalendarioAgenda();renderHorariosSeguro()" oninput="renderCalendarioAgenda();renderHorariosSeguro()"><select id="ageHora"></select><select id="ageDuracao"><option value="30">30 min</option><option value="60">1h</option><option value="90">1h30</option><option value="120">2h</option><option value="150">2h30</option><option value="180">3h</option><option value="210">3h30</option><option value="240">4h</option></select></div><section class="agenda-procedimentos-box"><h3>Procedimentos deste atendimento</h3><div id="agendaProcedimentosLista"></div><button class="btn-light" type="button" onclick="adicionarProcedimentoAgenda()">+ Adicionar procedimento</button></section><select id="ageProc" style="display:none"></select><textarea id="ageObs" placeholder="Observação do agendamento"></textarea><div class="agenda-edicao-acoes"><button class="btn-main" onclick="salvarAgenda()">Salvar agendamento</button><button class="btn-light" onclick="bloquearHorarioAgenda()">Bloquear horário</button></div></div><div class="box"><div class="agenda-calendario-topo"><div><h2>Calendário e horários</h2><p>Passe o mouse em um dia para ver os horários ocupados. Clique no dia para selecionar.</p></div><button class="btn-light" onclick="ageData.value=new Date().toISOString().slice(0,10);renderCalendarioAgenda();renderHorariosSeguro()">Hoje</button></div><div id="agendaCalendarioHover" class="agenda-calendario" onmouseleave="restaurarHorariosAgenda()"></div><p id="agendaHorariosTitulo" class="agenda-horarios-titulo"></p><div id="gradeHorarios" class="horarios"></div><div id="agendaEdicaoBox" class="agenda-edicao-box"></div></div></div>
+  <div id="agenda" class="screen"><div class="box"><h2>Novo agendamento</h2><section class="anamnese-paciente-card"><div><span class="prontuario-kicker">Paciente do agendamento</span><h3>Localizar paciente</h3><p>Pesquise por nome, CPF ou telefone e selecione o cadastro antes de salvar o horário.</p></div><div class="anamnese-paciente-busca"><input id="buscaAgendaPaciente" placeholder="Digite nome, CPF ou telefone" oninput="buscarPacienteAgendaPro()"><div id="resultadoBuscaAgendaPaciente" class="prontuario-busca-resultados"></div><label class="campo-clinico"><span>Paciente selecionado</span><select id="agePaciente"></select></label></div></section><div class="form-row"><input id="ageData" type="date" onchange="renderCalendarioAgenda();renderHorariosSeguro()" oninput="renderCalendarioAgenda();renderHorariosSeguro()"><select id="ageHora"></select><select id="ageDuracao"><option value="30">30 min</option><option value="60">1h</option><option value="90">1h30</option><option value="120">2h</option><option value="150">2h30</option><option value="180">3h</option><option value="210">3h30</option><option value="240">4h</option></select></div><section class="agenda-procedimentos-box"><h3>Procedimentos deste atendimento</h3><div id="agendaProcedimentosLista"></div><button class="btn-light" type="button" onclick="adicionarProcedimentoAgenda()">+ Adicionar procedimento</button></section><select id="ageProc" style="display:none"></select><textarea id="ageObs" placeholder="Observação do agendamento"></textarea><div class="agenda-edicao-acoes"><button class="btn-main" onclick="salvarAgenda()">Salvar agendamento</button><button class="btn-light" onclick="bloquearHorarioAgenda()">Bloquear horário</button></div></div><div class="box"><div class="agenda-calendario-topo"><div><h2>Calendário e horários</h2><p>Passe o mouse em um dia para ver os horários ocupados. Clique no dia para selecionar.</p></div><button class="btn-light" onclick="ageData.value=hojeLocalSistema();renderCalendarioAgenda();renderHorariosSeguro()">Hoje</button></div><div id="agendaCalendarioHover" class="agenda-calendario" onmouseleave="restaurarHorariosAgenda()"></div><p id="agendaHorariosTitulo" class="agenda-horarios-titulo"></p><div id="gradeHorarios" class="horarios"></div><div id="agendaEdicaoBox" class="agenda-edicao-box"></div></div></div>
 
   <div id="evolucao" class="screen"><div class="box"><h2>Evolução clínica</h2><p class="muted">A evolução oficial agora fica dentro da Central do Paciente, junto com cadastro, anamnese, fotos, financeiro e relatório.</p><button class="btn-main" onclick="abrirTela('prontuario')">Abrir Central do Paciente</button></div></div>
 
@@ -3906,7 +3912,7 @@ function salvarFotosAnamneseNoProntuario(paciente, data){
     fotos.push({
       id: Date.now() + Math.floor(Math.random()*1000),
       paciente,
-      data: data || new Date().toISOString().slice(0,10),
+      data: data || hojeLocalSistema(),
       tipo: "Anamnese - " + tipo,
       nomeArquivo: "Registro fotográfico da anamnese",
       imagem,
@@ -4056,7 +4062,7 @@ function getPacienteSelecionado(nome){
 function preencherTermoAutomatico(){
   const paciente = getPacienteSelecionado(autPaciente.value);
   const procedimento = autProc.value;
-  const data = autData.value || new Date().toISOString().slice(0,10);
+  const data = autData.value || hojeLocalSistema();
   const cidade = autCidade.value || "______________________";
   const profissional = autProfissional.value || "______________________";
   const registro = autRegistro.value || "______________________";
@@ -5992,7 +5998,7 @@ function salvarFotoArquivoPaciente(){
     arr.push({
       id: Date.now(),
       paciente: fotoPaciente.value,
-      data: fotoData.value || new Date().toISOString().slice(0,10),
+      data: fotoData.value || hojeLocalSistema(),
       tipo: fotoTipo.value,
       nomeArquivo: fotoArquivo.files[0].name,
       imagem: info.imagem,
@@ -6084,7 +6090,7 @@ async function salvarFotosPacienteAntesDepois(){
   const paciente = document.getElementById("fotoPaciente")?.value || "";
   const antes = document.getElementById("fotoAntesArquivo");
   const depois = document.getElementById("fotoDepoisArquivo");
-  const data = document.getElementById("fotoData")?.value || new Date().toISOString().slice(0,10);
+  const data = document.getElementById("fotoData")?.value || hojeLocalSistema();
   const obs = document.getElementById("fotoObs")?.value || "";
   if(!paciente){
     alert("Pesquise e selecione o paciente antes de salvar as fotos.");
@@ -7104,7 +7110,7 @@ body > #resultadoPacientes{
 
 function dataAgendaAtual(){
   const campo = document.getElementById("ageData");
-  return campo && campo.value ? campo.value : new Date().toISOString().slice(0,10);
+  return campo && campo.value ? campo.value : hojeLocalSistema();
 }
 
 function formatarDataAgenda(data){
@@ -10161,7 +10167,7 @@ function atualizarDash(){
   kpiAge.innerText = agenda.length;
   kpiEvo.innerText = get("evolucao").length;
   kpiFin.innerText = money(resumoFinanceiroMesAtual());
-  const hoje = new Date().toISOString().slice(0,10);
+  const hoje = hojeLocalSistema();
   const proximos = agenda
     .filter(x=>String(x.data || "") >= hoje)
     .sort((a,b)=>String((a.data || "") + (a.hora || "")).localeCompare(String((b.data || "") + (b.hora || ""))))
@@ -10357,7 +10363,7 @@ function imprimirRelatorioPacienteProntuario(){
   },120);
 }
 function atualizarTudo(){try{garantirNumerosAtendimentoPacientes();}catch(e){}try{prepararModulosLGPD();}catch(e){}try{renderProntuarioCompletoSeguro();}catch(e){}try{renderHorariosSeguro();}catch(e){}atualizarSelects();try{aplicarPrivacidadeSelectsAposAtualizar();}catch(e){}try{prepararModulosLGPD();}catch(e){};preencherTermoAutomatico();atualizarListas();try{renderEstoquePro();}catch(e){}limparDadosVazadosLGPD();limparRodapeVazado();try{renderArquivosFotos();}catch(e){}limparRodapeVazado();limparDadosVazadosLGPD();atualizarDash();montarMapa();renderProntuario()}
-document.addEventListener("DOMContentLoaded",()=>{let d=new Date().toISOString().slice(0,10);["anaData","ageData","evoData","autData","botData","fotoData","estValidade"].forEach(id=>{const x=document.getElementById(id);if(x)x.value=d;});atualizarSelects();preencherTermoAutomatico();montarMapa();try{renderConfig();renderProcedimentosAgenda();renderCalendarioAgenda();renderHorariosSeguro();}catch(e){} prepararAssinaturaDigital(); prepararAssinaturaAnamnese(); medPeso.addEventListener("input",calcularIMCAnamnese); medAltura.addEventListener("input",calcularIMCAnamnese); medPeso.addEventListener("input",calcularIMCCorporal); medAltura.addEventListener("input",calcularIMCCorporal)});
+document.addEventListener("DOMContentLoaded",()=>{let d=hojeLocalSistema();["anaData","ageData","evoData","autData","botData","fotoData","estValidade"].forEach(id=>{const x=document.getElementById(id);if(x)x.value=d;});atualizarSelects();preencherTermoAutomatico();montarMapa();try{renderConfig();renderProcedimentosAgenda();renderCalendarioAgenda();renderHorariosSeguro();}catch(e){} prepararAssinaturaDigital(); prepararAssinaturaAnamnese(); medPeso.addEventListener("input",calcularIMCAnamnese); medAltura.addEventListener("input",calcularIMCAnamnese); medPeso.addEventListener("input",calcularIMCCorporal); medAltura.addEventListener("input",calcularIMCCorporal)});
 
 /* Financeiro da clínica - corrigido sem busca de paciente */
 function moedaFinanceiro(v){
@@ -10365,7 +10371,7 @@ function moedaFinanceiro(v){
   return v.toLocaleString("pt-BR",{style:"currency",currency:"BRL"});
 }
 function hojeFinanceiro(){
-  return new Date().toISOString().slice(0,10);
+  return hojeLocalSistema();
 }
 function mesAtualFinanceiro(data){
   if(!data) return false;
@@ -11082,7 +11088,7 @@ function formatarCampoMoedaCob(campo){
 }
 function hojeCob(){
   if(typeof hojeFinanceiro === "function") return hojeFinanceiro();
-  return new Date().toISOString().slice(0,10);
+  return hojeLocalSistema();
 }
 function pacienteProntuarioSelecionado(){
   const el = document.getElementById("prontPaciente");
@@ -12470,7 +12476,7 @@ function classeAbaProntuario(aba){
 }
 
 function hojeProntuarioPro(){
-  return new Date().toISOString().slice(0,10);
+  return hojeLocalSistema();
 }
 const estoqueBaseClinicaEstetica=[
   ["Seringas","Seringa 1 ml","seringa"],["Seringas","Seringa 3 ml","seringa"],["Seringas","Seringa 5 ml","seringa"],["Seringas","Seringa 10 ml","seringa"],["Seringas","Seringa 20 ml","seringa"],["Seringas","Seringa de insulina 0,3 ml","seringa"],["Seringas","Seringa de insulina 0,5 ml","seringa"],["Seringas","Seringa de insulina 1 ml","seringa"],
@@ -16988,7 +16994,7 @@ const preencherTermoAutomaticoBaseAutPro = window.preencherTermoAutomatico || pr
 window.preencherTermoAutomatico = function(){
   const paciente = getPacienteSelecionado(document.getElementById("autPaciente")?.value || "");
   const procedimento = autProcedimentoAtual();
-  const data = document.getElementById("autData")?.value || new Date().toISOString().slice(0,10);
+  const data = document.getElementById("autData")?.value || hojeLocalSistema();
   const cidade = document.getElementById("autCidade")?.value || "______________________";
   const profissional = document.getElementById("autProfissional")?.value || "______________________";
   const registro = document.getElementById("autRegistro")?.value || "______________________";
@@ -17659,7 +17665,7 @@ document.addEventListener("DOMContentLoaded",function(){
     try{
       const texto=document.getElementById("autTextoEditavel");
       if(!texto || !texto.value) return r;
-      const iso=document.getElementById("autData")?.value || new Date().toISOString().slice(0,10);
+      const iso=document.getElementById("autData")?.value || hojeLocalSistema();
       const db=dataBR(iso);
       const cidade=(document.getElementById("autCidade")?.value||"").trim();
       const nomeProf=(document.getElementById("autProfissional")?.value||"").trim();
@@ -19548,7 +19554,7 @@ document.addEventListener("DOMContentLoaded",function(){
       html+=`<div class="pac-bloco-titulo">🎂 Aniversariantes de ${hoje.toLocaleDateString("pt-BR",{month:"long"})} (${aniv.length})</div>`;
       html+=aniv.slice(0,8).map(x=>{
         const ehHoje=x.d===dia; const w=dig(x.p.whats||x.p.tel);
-        const msg=encodeURIComponent(`Olá, ${String(x.p.nome||"").split(" ")[0]}! Feliz aniversário! 🎉`);
+        const msg=encodeURIComponent(`Olá, ${String(x.p.nome||"").split(" ")[0]}! Feliz aniversário!${emojiWhatsSistema(" 🎉")} Que seu novo ano seja cheio de saúde e autoestima.`);
         return `<div class="localizador-paciente-card pac-aniv${ehHoje?" hoje":""}"><div><b>${esc(x.p.nome)}</b> <span class="pac-etiqueta">${ehHoje?"🎉 Hoje!":"dia "+x.d}</span><small>${esc(x.p.whats||x.p.tel||"-")}</small></div>
           <div class="localizador-paciente-acoes">${w?`<a class="btn-light pac-btn-link" target="_blank" rel="noopener" href="https://wa.me/55${w}?text=${msg}">💬 Parabéns</a>`:""}<button class="btn-light" onclick="abrirPacienteLocalizadoRef('${referenciaPacienteBusca(x.p)}','prontuario')">Abrir</button></div></div>`;
       }).join("");
@@ -20280,7 +20286,7 @@ document.addEventListener("DOMContentLoaded",function(){
   function el(id){ return document.getElementById(id); }
   function esc(v){ return String(v==null?"":v).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;"); }
   function dataBR(iso){ const m=String(iso||"").match(/^(\d{4})-(\d{2})-(\d{2})/); return m?m[3]+"/"+m[2]+"/"+m[1]:(iso||""); }
-  function hoje(){ try{ return hojeProntuarioPro(); }catch(e){ return new Date().toISOString().slice(0,10); } }
+  function hoje(){ try{ return hojeProntuarioPro(); }catch(e){ return hojeLocalSistema(); } }
   function norm(v){ return String(v||"").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"").trim(); }
   function nomePac(){ try{ return pacienteProntuarioSelecionado(); }catch(e){ return ""; } }
   function pac(){ const n=nomePac(); try{ return get("pacientes").find(x=>x.nome===n)||{nome:n}; }catch(e){ return {nome:n}; } }
@@ -20893,7 +20899,7 @@ document.addEventListener("DOMContentLoaded",function(){
     const lim=new Date(); lim.setDate(lim.getDate()-90); const limIso=iso(lim);
     const sumidas=pacs.map(p=>({p,u:(at[norm(p.nome)]||{}).ultima||""})).filter(x=>x.u && x.u<limIso).sort((a,b)=>b.u.localeCompare(a.u));
     let conf={}; try{ conf=configSistema()||{}; }catch(e){}
-    h+=`<section class="rel-bloco rel-largo"><h3>💬 Pacientes para chamar de volta <small>(sem atendimento há mais de 90 dias)</small></h3>${sumidas.length?sumidas.slice(0,30).map(x=>{ const w=String(x.p.whats||x.p.tel||"").replace(/\D/g,""); const dias=Math.round((Date.now()-new Date(x.u+"T12:00:00"))/86400000); const msg=encodeURIComponent(`Olá, ${String(x.p.nome||"").split(" ")[0]}! Tudo bem? Aqui é da ${conf.clinica||"clínica"} 💛 Sentimos sua falta! Que tal agendar um horário para cuidar de você? Temos horários disponíveis esta semana.`);
+    h+=`<section class="rel-bloco rel-largo"><h3>💬 Pacientes para chamar de volta <small>(sem atendimento há mais de 90 dias)</small></h3>${sumidas.length?sumidas.slice(0,30).map(x=>{ const w=String(x.p.whats||x.p.tel||"").replace(/\D/g,""); const dias=Math.round((Date.now()-new Date(x.u+"T12:00:00"))/86400000); const msg=encodeURIComponent(`Olá, ${String(x.p.nome||"").split(" ")[0]}! Tudo bem? Aqui é da ${conf.clinica||"clínica"}.${emojiWhatsSistema(" 💛")} Sentimos sua falta! Que tal agendar um horário para cuidar de você? Temos horários disponíveis esta semana.`);
       return `<div class="rel-volta"><span><b>${esc(x.p.nome)}</b><small>último atendimento ${dataBR(x.u)} · há ${dias} dias</small></span>${w?`<a class="btn-light" target="_blank" rel="noopener" href="https://wa.me/55${w}?text=${msg}">💬 Chamar no WhatsApp</a>`:'<small>sem telefone</small>'}</div>`; }).join("")+(sumidas.length>30?`<div class="rel-exp">E mais ${sumidas.length-30}.</div>`:""):'<div class="rel-vazio">Nenhuma paciente sumida há mais de 90 dias. 👏</div>'}</section></div>`;
     h+=`<details class="rel-detalhe"><summary>Totais gerais do sistema (desde o começo)</summary><div class="rel-mini"><span><b>${pacs.length}</b> pacientes</span><span><b>${G("anamnese").length}</b> anamneses</span><span><b>${G("evolucao").length}</b> evoluções</span><span><b>${G("autorizacoes").length}</b> termos</span><span><b>${G("fotos").length}</b> fotos</span><span><b>${G("agenda").filter(x=>!x.bloqueio).length}</b> agendamentos</span></div></details>`;
     return h;
@@ -20978,7 +20984,7 @@ document.addEventListener("DOMContentLoaded",function(){
   function pacPorNome(n){ const k=norm(n); return G("pacientes").find(p=>norm(p.nome)===k)||{}; }
   function proc(a){ const p=(Array.isArray(a.procedimentos)&&a.procedimentos[0])||{}; return {nome:p.procedimento||a.proc||"Atendimento",prof:p.profissional||a.profissional||""}; }
   function realizado(x){ try{ return statusFinanceiroRealizadoSistema(x); }catch(e){ return !/aberto|pendente/i.test(x.status||""); } }
-  function clinica(){ try{ return (configSistema()||{}).clinica||"clínica"; }catch(e){ return "clínica"; } }
+  function clinica(){ try{ return (configSistema()||{}).clinica||"nossa clínica"; }catch(e){ return "nossa clínica"; } }
   function wa(tel,msg){ const w=dig(tel); return w?`https://wa.me/55${w}?text=${encodeURIComponent(msg)}`:""; }
   function botaoNav(id){ return [...document.querySelectorAll(".nav button")].find(b=>(b.getAttribute("onclick")||"").includes("'"+id+"'")); }
   window.iniIrSistema=function(id){ const b=botaoNav(id); try{ abrirTela(id,b||undefined); }catch(e){ try{ abrirPorId(id); }catch(_){} } };
@@ -20988,8 +20994,8 @@ document.addEventListener("DOMContentLoaded",function(){
   function linhaAgenda(a,agoraHM,proximoId,modo){
     const p=proc(a); const pac=pacPorNome(a.paciente); const feito=/atendido/i.test(a.status||"");
     const msg=modo==="amanha"
-      ? `Olá, ${String(a.paciente||"").split(" ")[0]}! Passando para lembrar do seu horário amanhã às ${a.hora} (${p.nome}) na ${clinica()}. Podemos confirmar? 😊`
-      : `Olá, ${String(a.paciente||"").split(" ")[0]}! Confirmando seu horário hoje às ${a.hora} (${p.nome}) na ${clinica()}. Podemos confirmar? 😊`;
+      ? `Olá, ${String(a.paciente||"").split(" ")[0]}! Passando para lembrar do seu horário amanhã às ${a.hora}${p.prof?" com "+p.prof:""} (${p.nome}) na ${clinica()}. Podemos confirmar?${emojiWhatsSistema(" 😊")}`
+      : `Olá, ${String(a.paciente||"").split(" ")[0]}! Confirmando seu horário hoje às ${a.hora}${p.prof?" com "+p.prof:""} (${p.nome}) na ${clinica()}. Podemos confirmar?${emojiWhatsSistema(" 😊")}`;
     const link=wa(pac.whats||pac.tel,msg);
     return `<div class="ini-ag ${feito?"feito":""} ${String(a.id)===String(proximoId)?"proximo":""}">
       <div class="ini-hora">${esc(a.hora||"--:--")}${String(a.id)===String(proximoId)?'<small>próximo</small>':""}</div>
@@ -21042,7 +21048,7 @@ document.addEventListener("DOMContentLoaded",function(){
     /* Aniversariantes */
     const mmdd=hoje.slice(5);
     const aniv=G("pacientes").filter(p=>{ try{ if(!pacienteAtivoSistema(p)) return false; }catch(e){} return String(p.nasc||p.nascimento||"").slice(5,10)===mmdd; });
-    html+=`<section class="ini-bloco"><div class="ini-bloco-topo"><h3>🎂 Aniversariantes de hoje</h3></div>${aniv.length?aniv.map(p=>{ const l=wa(p.whats||p.tel,`Olá, ${String(p.nome||"").split(" ")[0]}! Hoje é o seu dia! 🎉 A equipe da ${clinica()} deseja um feliz aniversário, cheio de saúde e autoestima. 💛`); return `<div class="ini-linha"><b>${esc(p.nome)}</b>${l?`<a class="btn-light" target="_blank" rel="noopener" href="${l}">💬 Parabéns</a>`:""}</div>`; }).join(""):'<div class="ini-vazio">Nenhum aniversário hoje.</div>'}</section>`;
+    html+=`<section class="ini-bloco"><div class="ini-bloco-topo"><h3>🎂 Aniversariantes de hoje</h3></div>${aniv.length?aniv.map(p=>{ const l=wa(p.whats||p.tel,`Olá, ${String(p.nome||"").split(" ")[0]}! Hoje é o seu dia!${emojiWhatsSistema(" 🎉")} A equipe da ${clinica()} deseja um feliz aniversário, cheio de saúde e autoestima.${emojiWhatsSistema(" 💛")}`); return `<div class="ini-linha"><b>${esc(p.nome)}</b>${l?`<a class="btn-light" target="_blank" rel="noopener" href="${l}">💬 Parabéns</a>`:""}</div>`; }).join(""):'<div class="ini-vazio">Nenhum aniversário hoje.</div>'}</section>`;
     /* Retornos da semana */
     if(pode("agenda")){
       const s7=new Date(agora); s7.setDate(s7.getDate()+7); const fim=iso(s7);

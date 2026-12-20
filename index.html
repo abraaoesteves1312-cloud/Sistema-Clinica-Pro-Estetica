@@ -18863,7 +18863,7 @@ document.addEventListener("DOMContentLoaded",function(){
 <script>
 /* Configurações da clínica guardadas no Supabase (tabela clinic_settings), para valerem em todos os aparelhos */
 (function(){
-  const CHAVES=["taxasMaquininha","despesasFixas","profissionaisTermo","dadosClinica","temaClinica"];
+  const CHAVES=["taxasMaquininha","despesasFixas","profissionaisTermo","dadosClinica","temaClinica","consentimentosPacientes","estoqueExtras"];
   const pendentes={}; let timer=null;
   function online(){ try{ const o=configOnlineSistema(); return o && o.ativo && o.clinicId ? o : null; }catch(e){ return null; } }
   async function enviar(){
@@ -19377,6 +19377,1553 @@ document.addEventListener("DOMContentLoaded",function(){
     });
     obsEstilos.observe(document.head,{childList:true}); obsEstilos.observe(document.body,{childList:true,subtree:true});
   }catch(e){}
+})();
+</script>
+<style>
+/* v20 - Pacientes */
+#formCadastroPacientePro .pac-grade{display:grid!important;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:4px 12px;align-items:start}
+#formCadastroPacientePro .pac-campo{display:flex;flex-direction:column;font-size:12px;font-weight:bold;color:var(--muted);min-width:0}
+#formCadastroPacientePro .pac-campo > span{margin:0 0 4px 2px}
+#formCadastroPacientePro .pac-campo input,#formCadastroPacientePro .pac-campo select,#formCadastroPacientePro .pac-campo textarea{font-weight:normal;width:100%}
+#formCadastroPacientePro .pac-campo-nome{grid-column:span 2}
+@media(max-width:640px){#formCadastroPacientePro .pac-campo-nome{grid-column:auto}}
+.pac-aviso{color:#9f2f2f;font-weight:bold;font-size:12px;margin:-6px 0 6px 2px;min-height:0}
+.pac-lgpd{margin:10px 0 14px;padding:12px 14px;border:1px solid var(--line);border-radius:16px;background:#fffaf7}
+.pac-lgpd h3{margin:0 0 8px;color:var(--gold);font-size:16px}
+.pac-bloco-titulo{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;font-weight:bold;color:var(--text);margin:14px 0 8px;font-size:14px}
+.pac-btn-mini{padding:6px 12px!important;font-size:12px!important;border-radius:999px!important}
+.pac-etiqueta{font-size:11px;font-weight:bold;background:#fff1ec;color:#8a6a3b;border:1px solid var(--line);border-radius:999px;padding:2px 8px;white-space:nowrap}
+.pac-aniv.hoje{border-color:#d9a15f!important;box-shadow:0 0 0 3px rgba(217,161,95,.18)}
+.pac-btn-link{display:inline-flex;align-items:center;justify-content:center;text-decoration:none;padding:10px 14px;border-radius:12px;font-weight:bold;font-size:14px}
+.pac-alertas{display:flex!important;flex-direction:row!important;flex-wrap:wrap;gap:6px;margin:10px 0 0;align-items:center}
+.pac-alertas .pac-alerta{display:inline-block}
+@media(min-width:1100px){#prontuario .prontuario-metricas{grid-template-columns:repeat(7,1fr)!important}}
+.pac-alerta{font-size:13px;font-weight:bold;padding:6px 12px;border-radius:999px;background:#fff3cd;color:#856404;border:1px solid #f0d98a}
+.pac-alerta.forte{background:#fdecea;color:#9f2f2f;border-color:#f1b8b3}
+.pac-alerta.ok{background:#e9f7ef;color:#287a45;border-color:#bfe3cc}
+.pac-alerta.neutro{background:#fff8f4;color:var(--muted);border-color:var(--line)}
+#prontuario .prontuario-topo-profissional{min-height:0!important;padding:14px 18px!important;background-image:none!important;background:#fffaf7!important;border:1px solid var(--line);display:block!important}
+#prontuario .prontuario-topo-profissional > div:first-child{display:none!important}
+#prontuario .prontuario-topo-profissional .prontuario-seletor-profissional{max-width:none!important;width:100%!important;margin:0!important;display:block!important;box-shadow:none!important;background:transparent!important;padding:0!important;position:static!important}
+#prontuario .prontuario-metricas .prontuario-metrica{padding:8px 12px!important}
+#prontuario .prontuario-metricas .prontuario-metrica strong{font-size:18px!important}
+#avisoFluxoCentralProfissional{display:none!important}
+</style>
+<script>
+/* v20 - Pacientes: lista, aniversariantes, formulário organizado, máscaras, duplicados, central enxuta, alertas e LGPD */
+(function(){
+  function el(id){ return document.getElementById(id); }
+  function esc(v){ try{ return escapeHtmlText(v==null?"":String(v)); }catch(e){ return String(v==null?"":v).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;"); } }
+  function dig(v){ return String(v||"").replace(/\D/g,""); }
+  function norm(v){ return String(v||"").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/\s+/g," ").trim(); }
+  function ativos(){ try{ return get("pacientes").filter(pacienteAtivoSistema); }catch(e){ return []; } }
+  function ehAdmin(){
+    try{ const u=usuarioAtualSistema(); if(usuarioSuporteSuperadminPainelSistema(u)) return true; return perfilUsuarioSistema(u)==="Administrador"; }catch(e){ return true; }
+  }
+
+  /* ---------- Consentimento LGPD (guardado por clínica, também no online) ---------- */
+  function consentimentos(){ try{ return get("consentimentosPacientes")||[]; }catch(e){ return []; } }
+  function consentimentoDe(p){
+    if(!p) return null;
+    const id=String(p.id||""), n=norm(p.nome), c=dig(p.cpf);
+    const l=consentimentos();
+    const porId=id && l.find(x=>String(x.id)===id); if(porId) return porId;
+    const porCpf=c && l.find(x=>x.cpf && dig(x.cpf)===c); if(porCpf) return porCpf;
+    const homonimos=ativos().filter(x=>norm(x.nome)===n).length;
+    return (n && homonimos===1) ? (l.find(x=>norm(x.nome)===n && !ativos().some(y=>String(y.id)===String(x.id) && norm(y.nome)!==n)) || null) : null;
+  }
+  window.consentimentoPacienteSistema=function(p){ return consentimentoDe(p); };
+  function salvarConsentimento(p){
+    const img=el("pacLgpdImagem"), ctt=el("pacLgpdContato"); if(!img||!ctt||!p) return;
+    const lista=consentimentos().filter(x=>String(x.id)!==String(p.id||""));
+    lista.push({id:String(p.id||""),nome:p.nome||"",cpf:p.cpf||"",imagem:img.value,contato:ctt.value,data:new Date().toISOString()});
+    lista.forEach(x=>delete x.clinicScope);
+    salvarConfigClinicaSistema("consentimentosPacientes",lista);
+  }
+
+  /* ---------- Formulário de cadastro ---------- */
+  function mascaraTelefone(v){ const d=dig(v).slice(0,11); if(d.length<=2) return d.length?"("+d:""; if(d.length<=6) return "("+d.slice(0,2)+") "+d.slice(2); if(d.length<=10) return "("+d.slice(0,2)+") "+d.slice(2,6)+"-"+d.slice(6); return "("+d.slice(0,2)+") "+d.slice(2,7)+"-"+d.slice(7); }
+  function mascaraCpf(v){ const d=dig(v).slice(0,11); return d.replace(/^(\d{3})(\d)/,"$1.$2").replace(/^(\d{3})\.(\d{3})(\d)/,"$1.$2.$3").replace(/\.(\d{3})(\d{1,2})$/,".$1-$2"); }
+  function mascaraCep(v){ const d=dig(v).slice(0,8); return d.length>5?d.slice(0,5)+"-"+d.slice(5):d; }
+  function cpfValido(v){
+    const c=dig(v); if(c.length!==11 || /^(\d)\1+$/.test(c)) return false;
+    let s=0; for(let i=0;i<9;i++) s+=+c[i]*(10-i); let r=(s*10)%11; if(r===10) r=0; if(r!==+c[9]) return false;
+    s=0; for(let i=0;i<10;i++) s+=+c[i]*(11-i); r=(s*10)%11; if(r===10) r=0; return r===+c[10];
+  }
+  window.cpfValidoSistema=cpfValido;
+  const ROTULOS={pacNome:"Nome completo *",pacCpf:"CPF",pacRg:"RG",pacNasc:"Data de nascimento",pacEstadoCivil:"Estado civil",pacProfissao:"Profissão",pacTel:"Telefone",pacWhats:"WhatsApp",pacEmail:"E-mail",pacIndicacao:"Como conheceu a clínica",pacCep:"CEP",pacRua:"Rua / Avenida",pacNumero:"Número",pacComplemento:"Complemento",pacBairro:"Bairro",pacCidade:"Cidade",pacEstado:"Estado (UF)",pacReferencia:"Ponto de referência",pacEmergNome:"Contato de emergência",pacEmergParentesco:"Parentesco",pacEmergTel:"Telefone de emergência",pacObs:"Observações gerais"};
+  function organizarFormulario(){
+    const form=el("formCadastroPacientePro"); if(!form) return;
+    const loc=el("localizadorPacienteRapido");
+    if(loc && form.previousElementSibling!==loc) loc.insertAdjacentElement("afterend",form);
+    if(form.dataset.v20) return; form.dataset.v20="1";
+    Object.keys(ROTULOS).forEach(id=>{
+      const i=el(id); if(!i || i.closest(".pac-campo")) return;
+      const l=document.createElement("label"); l.className="pac-campo"+(id==="pacNome"?" pac-campo-nome":"")+(id==="pacObs"?" pac-campo-obs":"");
+      i.parentNode.insertBefore(l,i); const t=document.createElement("span"); t.textContent=ROTULOS[id]; l.appendChild(t); l.appendChild(i);
+    });
+    form.querySelectorAll(".form-row").forEach(r=>r.classList.add("pac-grade"));
+    [["pacCpf",mascaraCpf],["pacTel",mascaraTelefone],["pacWhats",mascaraTelefone],["pacEmergTel",mascaraTelefone],["pacCep",mascaraCep]].forEach(([id,fn])=>{
+      const i=el(id); if(!i) return; i.setAttribute("inputmode","numeric");
+      i.addEventListener("input",()=>{ const v=fn(i.value); if(v!==i.value) i.value=v; });
+    });
+    const cpf=el("pacCpf");
+    if(cpf){
+      const aviso=document.createElement("small"); aviso.id="pacCpfAviso"; aviso.className="pac-aviso"; cpf.parentNode.appendChild(aviso);
+      const conferir=()=>{ const d=dig(cpf.value); aviso.textContent=(d.length===11 && !cpfValido(d))?"⚠️ Este CPF parece inválido. Confira os números.":(d.length>0 && d.length<11?"CPF incompleto.":""); };
+      cpf.addEventListener("blur",conferir); cpf.addEventListener("input",()=>{ if(dig(cpf.value).length===11) conferir(); else aviso.textContent=""; });
+    }
+    const obs=el("pacObs"); const alvo=obs?(obs.closest(".pac-campo")||obs):null;
+    if(alvo && !el("pacLgpdBox")){
+      alvo.insertAdjacentHTML("afterend",`<div id="pacLgpdBox" class="pac-lgpd">
+        <h3>Autorizações (LGPD)</h3>
+        <div class="pac-grade">
+          <label class="pac-campo"><span>Uso de fotos (antes e depois) para divulgação</span><select id="pacLgpdImagem"><option value="">Não perguntado</option><option value="sim">Sim, autoriza</option><option value="sem-rosto">Autoriza sem mostrar o rosto</option><option value="nao">Não autoriza</option></select></label>
+          <label class="pac-campo"><span>Contato por WhatsApp (lembretes e novidades)</span><select id="pacLgpdContato"><option value="">Não perguntado</option><option value="sim">Sim, autoriza</option><option value="so-lembretes">Só lembretes de consulta</option><option value="nao">Não autoriza</option></select></label>
+        </div>
+      </div>`);
+    }
+  }
+  function carregarConsentimentoNoFormulario(){
+    const img=el("pacLgpdImagem"), ctt=el("pacLgpdContato"); if(!img||!ctt) return;
+    let p=null; try{ if(typeof pacienteEditandoId!=="undefined" && pacienteEditandoId) p=get("pacientes").find(x=>String(x.id)===String(pacienteEditandoId)); }catch(e){}
+    const c=p?consentimentoDe(p):null; img.value=(c&&c.imagem)||""; ctt.value=(c&&c.contato)||"";
+    const av=el("pacCpfAviso"); if(av) av.textContent="";
+  }
+  const abrirFormBase=window.abrirFormularioPacientePro;
+  if(typeof abrirFormBase==="function"){
+    window.abrirFormularioPacientePro=function(){ organizarFormulario(); const r=abrirFormBase.apply(this,arguments); setTimeout(carregarConsentimentoNoFormulario,40); return r; };
+    try{ abrirFormularioPacientePro=window.abrirFormularioPacientePro; }catch(e){}
+  }
+
+  /* ---------- Salvar: aviso de duplicado por nome + telefone, e LGPD ---------- */
+  const salvarBase=window.salvarPaciente;
+  if(typeof salvarBase==="function"){
+    window.salvarPaciente=function(){
+      let editando=false; try{ editando=typeof pacienteEditandoId!=="undefined" && !!pacienteEditandoId; }catch(e){}
+      const nome=norm(el("pacNome")?.value), tels=[dig(el("pacTel")?.value),dig(el("pacWhats")?.value)].filter(x=>x.length>=8);
+      if(!editando && nome){
+        const mesmos=ativos().filter(x=>norm(x.nome)===nome);
+        if(mesmos.length){
+          const mesmoTel=mesmos.find(x=>tels.some(t=>t===dig(x.tel)||t===dig(x.whats)));
+          const ref=mesmoTel||mesmos[0];
+          const msg=mesmoTel
+            ? `Já existe um cadastro de "${ref.nome}" com o mesmo telefone (${ref.whats||ref.tel}).\n\nProvavelmente é a mesma pessoa. Use a busca para abrir o cadastro dela.\n\nClique em OK só se for OUTRA pessoa e quiser criar um cadastro novo.`
+            : `Já existe paciente com o nome "${ref.nome}" (telefone ${ref.whats||ref.tel||"-"}).\n\nÉ outra pessoa? Clique em OK para salvar mesmo assim, ou Cancelar para voltar.`;
+          if(!confirm(msg)) return false;
+        }
+      }
+      const cpf=dig(el("pacCpf")?.value);
+      if(cpf.length===11 && !cpfValido(cpf) && !confirm("O CPF digitado parece inválido. Salvar mesmo assim?")) return false;
+      const r=salvarBase.apply(this,arguments);
+      if(r && r!==false){ try{ salvarConsentimento(r); }catch(e){} }
+      return r;
+    };
+    try{ salvarPaciente=window.salvarPaciente; }catch(e){}
+  }
+
+  /* ---------- Lista de pacientes e aniversariantes ---------- */
+  let verTodos=false;
+  window.alternarTodosPacientesSistema=function(){ verTodos=!verTodos; window.renderLocalizarPacienteRapido(); };
+  function ultimaVisita(){
+    const mapa={};
+    const marcar=(nome,data)=>{ const n=norm(nome); if(!n||!data) return; if(!mapa[n]||mapa[n]<data) mapa[n]=data; };
+    try{ get("agenda").forEach(a=>marcar(a.paciente||a.nome,a.data)); }catch(e){}
+    try{ get("evolucao").forEach(a=>marcar(a.paciente,a.data)); }catch(e){}
+    return mapa;
+  }
+  function dataBR(iso){ const m=String(iso||"").match(/^(\d{4})-(\d{2})-(\d{2})/); return m?m[3]+"/"+m[2]+"/"+m[1]:""; }
+  function cartao(p,extra){
+    const ref=referenciaPacienteBusca(p);
+    return `<div class="localizador-paciente-card"><div><b>${esc(p.nome||"Paciente sem nome")}</b>${extra?` <span class="pac-etiqueta">${extra}</span>`:""}<small>CPF: ${esc(p.cpf||"-")} · Telefone: ${esc(p.whats||p.tel||"-")}</small></div>
+      <div class="localizador-paciente-acoes"><button class="btn-main" onclick="abrirPacienteLocalizadoRef('${ref}','prontuario')">Abrir central</button><button class="btn-light" onclick="abrirPacienteLocalizadoRef('${ref}','agenda')">Agendar</button></div></div>`;
+  }
+  function listaInicial(){
+    const lista=ativos();
+    if(!lista.length) return `<div class="localizador-paciente-vazio"><b>Nenhum paciente cadastrado ainda.</b><p>Clique em “+ Novo paciente” para começar.</p></div>`;
+    const hoje=new Date(); const mes=hoje.getMonth()+1, dia=hoje.getDate();
+    const aniv=lista.map(p=>{ const m=String(p.nasc||p.nascimento||"").match(/^\d{4}-(\d{2})-(\d{2})/); return m&&+m[1]===mes?{p,d:+m[2]}:null; }).filter(Boolean).sort((a,b)=>a.d-b.d);
+    let html="";
+    if(aniv.length){
+      html+=`<div class="pac-bloco-titulo">🎂 Aniversariantes de ${hoje.toLocaleDateString("pt-BR",{month:"long"})} (${aniv.length})</div>`;
+      html+=aniv.slice(0,8).map(x=>{
+        const ehHoje=x.d===dia; const w=dig(x.p.whats||x.p.tel);
+        const msg=encodeURIComponent(`Olá, ${String(x.p.nome||"").split(" ")[0]}! Feliz aniversário! 🎉`);
+        return `<div class="localizador-paciente-card pac-aniv${ehHoje?" hoje":""}"><div><b>${esc(x.p.nome)}</b> <span class="pac-etiqueta">${ehHoje?"🎉 Hoje!":"dia "+x.d}</span><small>${esc(x.p.whats||x.p.tel||"-")}</small></div>
+          <div class="localizador-paciente-acoes">${w?`<a class="btn-light pac-btn-link" target="_blank" rel="noopener" href="https://wa.me/55${w}?text=${msg}">💬 Parabéns</a>`:""}<button class="btn-light" onclick="abrirPacienteLocalizadoRef('${referenciaPacienteBusca(x.p)}','prontuario')">Abrir</button></div></div>`;
+      }).join("");
+    }
+    if(verTodos){
+      const ord=lista.slice().sort((a,b)=>String(a.nome||"").localeCompare(String(b.nome||""),"pt-BR"));
+      html+=`<div class="pac-bloco-titulo">Todos os pacientes (${ord.length}) <button class="btn-light pac-btn-mini" onclick="alternarTodosPacientesSistema()">Mostrar só recentes</button></div>`;
+      html+=ord.slice(0,400).map(p=>cartao(p)).join("");
+      if(ord.length>400) html+=`<div class="localizador-paciente-vazio">Mostrando 400. Use a busca para achar os outros.</div>`;
+    }else{
+      const vis=ultimaVisita();
+      const rec=lista.map((p,i)=>({p,i,d:vis[norm(p.nome)]||""})).sort((a,b)=>(b.d||"").localeCompare(a.d||"")||(b.i-a.i)).slice(0,8);
+      html+=`<div class="pac-bloco-titulo">Pacientes recentes <button class="btn-light pac-btn-mini" onclick="alternarTodosPacientesSistema()">Ver todos os ${lista.length} pacientes</button></div>`;
+      html+=rec.map(x=>cartao(x.p,x.d?"último atendimento "+dataBR(x.d):"")).join("");
+    }
+    return html;
+  }
+  const renderBuscaBase=window.renderLocalizarPacienteRapido;
+  if(typeof renderBuscaBase==="function"){
+    window.renderLocalizarPacienteRapido=function(){
+      const campo=el("buscaLocalizarPacientePro"), area=el("resultadoLocalizarPacientePro");
+      if(campo && area && !String(campo.value||"").trim()){ area.innerHTML=listaInicial(); return; }
+      return renderBuscaBase.apply(this,arguments);
+    };
+    try{ renderLocalizarPacienteRapido=window.renderLocalizarPacienteRapido; }catch(e){}
+  }
+
+  /* ---------- Duplicados só para administrador ---------- */
+  function organizarTelaPacientes(){
+    const sec=document.querySelector("#pacientes .gestao-pacientes-pro");
+    if(sec) sec.style.display=ehAdmin()?"":"none";
+    organizarFormulario();
+  }
+
+  /* ---------- Central do paciente mais enxuta, com alertas ---------- */
+  const ALERTAS={alergias:"Alergia",medicamentos:"Usa medicamentos",gestante:"Gestante ou lactante",anticoagulante:"Usa anticoagulante",queloide:"Histórico de queloide",marcapasso:"Marca-passo ou implante metálico",herpes:"Herpes",diabetes:"Diabetes, pressão alta ou autoimune",doencas:"Doença pré-existente",cirurgia:"Cirurgia recente",acidos:"Usa ácidos na pele"};
+  function ultimaAnamnese(p){
+    try{ const l=get("anamnese").filter(x=>registroDoPacienteProntuarioSistema(x,p)); return l.sort((a,b)=>String(b.data||"").localeCompare(String(a.data||""))||(Number(b.id)-Number(a.id)))[0]||null; }catch(e){ return null; }
+  }
+  const TXT_IMG={sim:"📷 Autoriza fotos",["sem-rosto"]:"📷 Fotos sem rosto",nao:"🚫 Não autoriza fotos"};
+  function melhorarCentral(){
+    const area=el("areaProntuario"); const sel=el("prontPaciente"); if(!area||!sel) return;
+    const nome=sel.value; if(!nome || nome==="Nenhum paciente") return;
+    const p=get("pacientes").find(x=>x.nome===nome); if(!p) return;
+    const aba=(typeof prontuarioAbaAtual!=="undefined"?prontuarioAbaAtual:"resumo")||"resumo";
+    const met=area.querySelector(".prontuario-metricas"); if(met) met.style.display=aba==="resumo"?"":"none";
+    const ident=area.querySelector(".prontuario-identidade");
+    if(ident && !area.querySelector(".pac-alertas")){
+      const a=ultimaAnamnese(p); const h=(a&&a.historicoSaude)||{};
+      const itens=Object.keys(ALERTAS).filter(k=>h[k]&&h[k].resposta==="Sim").map(k=>({k,t:ALERTAS[k],o:h[k].observacao||""}));
+      let html='<div class="pac-alertas">';
+      if(!a) html+='<span class="pac-alerta neutro">📝 Anamnese ainda não preenchida</span>';
+      else if(!itens.length) html+='<span class="pac-alerta ok">✅ Sem alertas de saúde na última anamnese</span>';
+      itens.forEach(x=>{ html+=`<span class="pac-alerta ${x.k==="alergias"||x.k==="anticoagulante"||x.k==="gestante"?"forte":""}">⚠️ ${esc(x.t)}${x.o?": "+esc(x.o):""}</span>`; });
+      const c=consentimentoDe(p); if(c&&TXT_IMG[c.imagem]) html+=`<span class="pac-alerta neutro">${TXT_IMG[c.imagem]}</span>`;
+      html+="</div>";
+      const alvoTexto=ident.querySelector(":scope > div:last-child")||ident; alvoTexto.insertAdjacentHTML("beforeend",html);
+    }
+    const acoes=area.querySelector(".prontuario-acoes-profissionais");
+    const w=dig(p.whats||p.tel);
+    if(acoes && w && !acoes.querySelector(".pac-btn-whats")){
+      acoes.insertAdjacentHTML("beforeend",`<a class="btn-light pac-btn-link pac-btn-whats" target="_blank" rel="noopener" href="https://wa.me/55${w}">💬 WhatsApp</a>`);
+    }
+    const aviso=el("avisoFluxoCentralProfissional"); if(aviso) aviso.style.display="none";
+  }
+  const renderCentralBase=window.renderProntuarioProfissional;
+  if(typeof renderCentralBase==="function"){
+    window.renderProntuarioProfissional=function(){ const r=renderCentralBase.apply(this,arguments); try{ melhorarCentral(); }catch(e){ console.warn("Central:",e); } return r; };
+    try{ renderProntuarioProfissional=window.renderProntuarioProfissional; }catch(e){}
+  }
+
+  const abrirBase=window.abrirTela;
+  if(typeof abrirBase==="function"){
+    window.abrirTela=function(id){
+      const r=abrirBase.apply(this,arguments);
+      try{ if(id==="pacientes"){ organizarTelaPacientes(); const c=el("buscaLocalizarPacientePro"); if(c && !c.value) window.renderLocalizarPacienteRapido(); } }catch(e){}
+      return r;
+    };
+    try{ abrirTela=window.abrirTela; }catch(e){}
+  }
+  try{ organizarTelaPacientes(); }catch(e){}
+})();
+</script>
+<style>
+.ana-salvar-final{margin:14px 0;padding:14px;border:1px solid var(--line);border-radius:16px;background:#fffaf7;display:flex;flex-direction:column;gap:8px}
+.ana-salvar-final small{color:var(--muted)}
+</style>
+<script>
+/* v21 - Anamnese: corrige salvamento (campo Objetivo faltando) e põe o botão Salvar no fim, depois da assinatura */
+(function(){
+  function el(id){ return document.getElementById(id); }
+  function arrumar(){
+    const q=el("anaQueixa");
+    if(q && !el("anaObjetivo")){
+      const o=document.createElement("input"); o.id="anaObjetivo"; o.placeholder="Objetivo do tratamento (o que a paciente deseja)";
+      q.insertAdjacentElement("afterend",o);
+    }
+    const btn=document.querySelector('#anamnese button[onclick="salvarAvaliacaoEIrFotos()"]');
+    const canvas=el("anaAssinaturaCanvas");
+    const bloco=canvas && (canvas.closest("section")||canvas.closest(".card")||canvas.parentElement);
+    if(btn && bloco && !btn.dataset.v21){
+      btn.dataset.v21="1";
+      const caixa=document.createElement("div"); caixa.className="ana-salvar-final";
+      caixa.innerHTML='<small>Confira os dados e peça a assinatura antes de salvar.</small>';
+      bloco.insertAdjacentElement("afterend",caixa); caixa.appendChild(btn);
+    }
+    if(btn) btn.innerText="Salvar anamnese e ir para fotos";
+  }
+  const base=window.salvarAnamnese;
+  if(typeof base==="function"){
+    window.salvarAnamnese=function(){
+      try{ arrumar(); return base.apply(this,arguments); }
+      catch(e){ console.error("Anamnese:",e); alert("Não foi possível salvar a anamnese: "+(e&&e.message?e.message:e)+"\nNada foi perdido: os dados continuam na tela."); return false; }
+    };
+    try{ salvarAnamnese=window.salvarAnamnese; }catch(e){}
+  }
+  arrumar(); setTimeout(arrumar,1500);
+  const abrirBase=window.abrirTela;
+  if(typeof abrirBase==="function"){
+    window.abrirTela=function(id){ const r=abrirBase.apply(this,arguments); if(id==="anamnese") setTimeout(arrumar,50); return r; };
+    try{ abrirTela=window.abrirTela; }catch(e){}
+  }
+})();
+</script>
+<style>
+/* v21 - Anamnese */
+#anamnese .ana-campo{display:flex;flex-direction:column;font-size:12px;font-weight:bold;color:var(--muted);min-width:0}
+#anamnese .ana-campo > span{margin:0 0 4px 2px}
+#anamnese .ana-campo input,#anamnese .ana-campo select,#anamnese .ana-campo textarea{font-weight:normal;width:100%}
+#anamnese .biometria-grid-pro .ana-campo{margin:0}
+.ana-dica{color:var(--muted);font-size:13px;margin:6px 0}
+.ana-chips{display:flex;flex-wrap:wrap;gap:8px;margin:6px 0 14px}
+.ana-chip{display:inline-flex;align-items:center;gap:6px;padding:8px 12px;border:1px solid var(--line);border-radius:999px;background:#fffdfb;font-size:13px;cursor:pointer}
+.ana-chip input{width:auto;margin:0}
+.ana-chip:has(input:checked){background:#fff1ec;border-color:#d9a15f;font-weight:bold}
+.ana-sessao{margin:12px 0;border:1px solid var(--line);border-radius:18px;background:#fffdfb;padding:6px 14px}
+.ana-sessao > summary{cursor:pointer;list-style:none;padding:10px 0;display:flex;flex-direction:column;gap:2px}
+.ana-sessao > summary::-webkit-details-marker{display:none}
+.ana-sessao > summary b{color:var(--gold);font-size:17px}
+.ana-sessao > summary b::before{content:"▸ ";}
+.ana-sessao[open] > summary b::before{content:"▾ ";}
+.ana-sessao > summary small{color:var(--muted);font-weight:normal}
+.ana-celulite-linha{max-width:320px;margin:10px 0}
+#anaSecHist .hist-estetico-topo h3,#anaSecHist .hist-estetico-topo .prontuario-kicker{display:none}
+.ana-figura-clicavel{position:relative;cursor:crosshair}
+.ana-marca{position:absolute;transform:translate(-50%,-50%);width:24px;height:24px;border-radius:50%;background:#8b3f56;color:#fff;font-size:12px;font-weight:bold;border:2px solid #fff;box-shadow:0 3px 8px rgba(0,0,0,.25);padding:0;display:grid;place-items:center;z-index:2}
+.ana-marcas-lista{margin:8px 0 12px;display:flex;flex-direction:column;gap:6px}
+.ana-marca-linha{display:grid;grid-template-columns:28px 70px 1fr;gap:8px;align-items:center}
+.ana-marca-linha b{width:24px;height:24px;border-radius:50%;background:#8b3f56;color:#fff;display:grid;place-items:center;font-size:12px}
+.ana-marca-linha input{margin:0}
+.ana-comparacao{margin:10px 0 14px;padding:12px 14px;border:1px solid var(--line);border-radius:16px;background:#fff}
+.ana-comp-titulo{font-weight:bold;margin-bottom:8px}
+.ana-comp-linha{display:grid;grid-template-columns:1.2fr 1.6fr .8fr;gap:8px;padding:5px 0;border-top:1px dashed var(--line);font-size:14px}
+.ana-dif{font-weight:bold}
+.ana-dif.menos{color:#287a45}.ana-dif.mais{color:#9f2f2f}.ana-dif.igual{color:var(--muted)}
+.ana-aviso-ultima{margin:10px 0 14px;padding:14px;border-radius:16px;background:#fff8f0;border:1px solid #e6d3b3;font-size:14px}
+.ana-aviso-botoes{display:flex;gap:10px;flex-wrap:wrap;margin-top:10px}
+.ana-aviso-botoes button{width:auto;padding:10px 16px}
+</style>
+<script>
+/* v21 - Anamnese: carregar última, medicamentos único, rótulos, facial completa, marcar no corpo, partes recolhíveis, comparar medidas */
+(function(){
+  function el(id){ return document.getElementById(id); }
+  function q(s,r){ return (r||document).querySelector(s); }
+  function esc(v){ return String(v==null?"":v).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/"/g,"&quot;"); }
+  function dataBR(iso){ const m=String(iso||"").match(/^(\d{4})-(\d{2})-(\d{2})/); return m?m[3]+"/"+m[2]+"/"+m[1]:(iso||""); }
+  function hoje(){ const d=new Date(); return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0"); }
+  function pacienteAtual(){ const s=el("anaPaciente"); const n=s&&s.value; if(!n||n==="Nenhum paciente") return null; try{ return get("pacientes").find(x=>x.nome===n)||{nome:n}; }catch(e){ return {nome:n}; } }
+  function anamnesesDo(p){ try{ return get("anamnese").filter(x=>registroDoPacienteProntuarioSistema(x,p)).sort((a,b)=>String(b.data||"").localeCompare(String(a.data||""))||(Number(b.id)-Number(a.id))); }catch(e){ return []; } }
+
+  const FACIAL=["Rugas / linhas de expressão","Manchas / hiperpigmentação","Olheiras","Poros dilatados","Oleosidade","Pele desidratada","Sensibilidade / rosácea","Cicatriz de acne","Flacidez de pálpebra","Papada / contorno mandibular"];
+  const MEDIDAS=[["medPeso","Peso","kg"],["medBusto","Busto / Tórax","cm"],["medCintura","Cintura","cm"],["medAbdomen","Abdômen","cm"],["medQuadril","Quadril","cm"],["medCoxaD","Coxa direita","cm"],["medCoxaE","Coxa esquerda","cm"],["medBracoD","Braço direito","cm"],["medBracoE","Braço esquerdo","cm"]];
+  const ROT={anaData:"Data da anamnese",anaQueixa:"Queixa principal",anaObjetivo:"Objetivo do tratamento",anaFototipo:"Fototipo",anaTipoPele:"Tipo de pele",anaMelasma:"Melasma",anaAcne:"Acne",anaFlacidez:"Flacidez facial",anaCelulite:"Celulite",corpData:"Data da avaliação",medPeso:"Peso (kg)",medAltura:"Altura (m)",medImc:"IMC",medImcClassificacao:"Classificação do IMC",medBusto:"Busto / Tórax (cm)",medCintura:"Cintura (cm)",medAbdomen:"Abdômen (cm)",medQuadril:"Quadril (cm)",medCoxaD:"Coxa direita (cm)",medCoxaE:"Coxa esquerda (cm)",medBracoD:"Braço direito (cm)",medBracoE:"Braço esquerdo (cm)",anaHabitos:"Hábitos (sono, água, alimentação, atividade física, cigarro, álcool)",anaObs:"Observações e plano inicial",avalCorporalObs:"Outras observações corporais"};
+
+  function rotular(){
+    Object.keys(ROT).forEach(id=>{
+      const i=el(id); if(!i || i.closest(".ana-campo")) return;
+      const l=document.createElement("label"); l.className="ana-campo"; i.parentNode.insertBefore(l,i);
+      const t=document.createElement("span"); t.textContent=ROT[id]; l.appendChild(t); l.appendChild(i);
+    });
+  }
+
+  /* Medicamentos numa pergunta só */
+  function unificarMedicamentos(){
+    const t=el("anaMedicamentos"); if(t){ t.style.display="none"; }
+    const o=el("obs_medicamentos"); if(o) o.placeholder="Quais medicamentos e doses (ex.: Roacutan 20 mg, anticoncepcional)";
+  }
+
+  /* Avaliação facial */
+  function montarFacial(){
+    const h=el("secAvaliacaoFacialCorporal"); if(!h || el("anaFacialBox")) return;
+    h.innerText="Avaliação facial";
+    const linha=h.nextElementSibling;
+    const cel=el("anaCelulite");
+    const box=document.createElement("div"); box.id="anaFacialBox";
+    box.innerHTML='<p class="ana-dica">Marque o que foi observado no rosto:</p><div class="ana-chips">'+FACIAL.map(f=>`<label class="ana-chip"><input type="checkbox" class="faceCheck" value="Facial: ${esc(f)}">${esc(f)}</label>`).join("")+'</div>';
+    if(linha) linha.insertAdjacentElement("afterend",box);
+    // celulite vai para a parte corporal
+    const corpTit=[...document.querySelectorAll("#anamnese h3")].find(x=>/Biometria corporal/.test(x.innerText));
+    const alvoCel=cel && (cel.closest(".ana-campo")||cel);
+    if(alvoCel && corpTit){ const w=document.createElement("div"); w.className="ana-celulite-linha"; corpTit.insertAdjacentElement("beforebegin",w); w.appendChild(alvoCel); }
+  }
+
+  /* Partes que abrem e fecham */
+  function recolhivel(tituloRe,ateEl,id,aberto,resumo){
+    if(el(id)) return el(id);
+    const h=[...document.querySelectorAll("#anamnese h3")].find(x=>tituloRe.test(x.innerText)); if(!h) return null;
+    const det=document.createElement("details"); det.id=id; det.className="ana-sessao"; if(aberto) det.open=true;
+    const sum=document.createElement("summary"); sum.innerHTML=`<b>${esc(h.innerText)}</b><small>${esc(resumo||"")}</small>`;
+    h.parentNode.insertBefore(det,h); det.appendChild(sum);
+    let n=h; const mover=[];
+    while(n){ mover.push(n); if(n===ateEl) break; n=n.nextElementSibling; if(!n) break; }
+    mover.forEach(x=>det.appendChild(x)); h.style.display="none";
+    return det;
+  }
+  function montarSessoes(){
+    const histCard=[...document.querySelectorAll("#anamnese h3")].find(x=>/Procedimentos estéticos anteriores/.test(x.innerText));
+    const histBox=histCard && histCard.closest(".hist-estetico-box");
+    if(histBox && !el("anaSecHist") && histBox.id!=="anamnese"){
+      const det=document.createElement("details"); det.id="anaSecHist"; det.className="ana-sessao"; det.open=true;
+      det.innerHTML="<summary><b>Procedimentos estéticos anteriores</b><small>o que já fez, quando e se teve reação</small></summary>";
+      histBox.parentNode.insertBefore(det,histBox); det.appendChild(histBox);
+    }
+    const fac=el("anaFacialBox"); if(fac) recolhivel(/^Avaliação facial$/,fac,"anaSecFacial",true,"melasma, acne, flacidez, rugas, manchas...");
+    const corp=q("#anamnese .avaliacao-corporal-pro"); if(corp) recolhivel(/Ficha corporal/,corp,"anaSecCorporal",false,"tipo corporal, medidas, marcação no corpo e achados");
+  }
+
+  /* Marcar pontos no corpo */
+  let marcas=[];
+  function desenharMarcas(){
+    document.querySelectorAll("#anamnese .figura-card").forEach((card,vi)=>{
+      card.querySelectorAll(".ana-marca").forEach(m=>m.remove());
+      marcas.forEach((m,i)=>{ if(m.v!==vi) return; const d=document.createElement("button"); d.type="button"; d.className="ana-marca"; d.style.left=m.x+"%"; d.style.top=m.y+"%"; d.textContent=i+1; d.title="Clique para remover"; d.onclick=ev=>{ ev.stopPropagation(); marcas.splice(i,1); desenharMarcas(); }; card.appendChild(d); });
+    });
+    const lista=el("anaMarcasLista"); if(!lista) return;
+    const vistas=["Frente","Costas","Lateral"];
+    lista.innerHTML=marcas.length?marcas.map((m,i)=>`<div class="ana-marca-linha"><b>${i+1}</b><span>${vistas[m.v]||""}</span><input value="${esc(m.nota)}" placeholder="O que tem neste ponto? (ex.: gordura localizada, estria, flacidez)" oninput="anaNotaMarcaSistema(${i},this.value)"></div>`).join(""):'<small class="ana-dica">Clique na figura para marcar um ponto. Clique no número para apagar.</small>';
+  }
+  window.anaNotaMarcaSistema=function(i,v){ if(marcas[i]) marcas[i].nota=v; };
+  function montarMarcacao(){
+    const cards=document.querySelectorAll("#anamnese .figura-card"); if(!cards.length || el("anaMarcasLista")) return;
+    cards.forEach((card,vi)=>{
+      card.classList.add("ana-figura-clicavel");
+      card.addEventListener("click",ev=>{
+        if(ev.target.closest(".ana-marca")) return;
+        const svg=card.querySelector("svg")||card; const r=svg.getBoundingClientRect(); const rc=card.getBoundingClientRect();
+        if(ev.clientY<r.top) return;
+        const x=((ev.clientX-rc.left)/rc.width*100), y=((ev.clientY-rc.top)/rc.height*100);
+        marcas.push({v:vi,x:+x.toFixed(1),y:+y.toFixed(1),nota:""}); desenharMarcas();
+        const ultimo=[...document.querySelectorAll("#anaMarcasLista input")].pop(); if(ultimo) ultimo.focus();
+      });
+    });
+    const fig=q("#anamnese .figuras-corpo");
+    if(fig){ const l=document.createElement("div"); l.id="anaMarcasLista"; l.className="ana-marcas-lista"; fig.insertAdjacentElement("afterend",l); }
+    const p=q("#anamnese .corpo-topo p"); if(p) p.innerText="Clique nas figuras para marcar onde estão as queixas (frente, costas e lateral).";
+    desenharMarcas();
+  }
+  const coletarCorpBase=window.coletarAvaliacaoCorporal;
+  if(typeof coletarCorpBase==="function"){
+    window.coletarAvaliacaoCorporal=function(){ const r=coletarCorpBase.apply(this,arguments)||{}; r.marcas=marcas.map(m=>({...m})); return r; };
+    try{ coletarAvaliacaoCorporal=window.coletarAvaliacaoCorporal; }catch(e){}
+  }
+
+  /* Comparar medidas com a anamnese anterior */
+  function anterior(){ const p=pacienteAtual(); if(!p) return null; const l=anamnesesDo(p); const atualId=(typeof ultimaAnamneseFluxo!=="undefined"&&ultimaAnamneseFluxo&&ultimaAnamneseFluxo.paciente===p.nome)?String(ultimaAnamneseFluxo.id):""; return l.find(x=>String(x.id)!==atualId && (x.avaliacaoCorporal||{}))||null; }
+  const CH={medPeso:"peso",medBusto:"busto",medCintura:"cintura",medAbdomen:"abdomen",medQuadril:"quadril",medCoxaD:"coxaDireita",medCoxaE:"coxaEsquerda",medBracoD:"bracoDireito",medBracoE:"bracoEsquerdo"};
+  function num(v){ const n=parseFloat(String(v||"").replace(",",".")); return isNaN(n)?null:n; }
+  function renderComparacao(){
+    let box=el("anaComparacao");
+    const bio=q("#anamnese .biometria-grid-pro"); if(!bio) return;
+    if(!box){ box=document.createElement("div"); box.id="anaComparacao"; box.className="ana-comparacao"; bio.insertAdjacentElement("afterend",box); }
+    const a=anterior(); const ac=a&&a.avaliacaoCorporal;
+    if(!a || !ac || !MEDIDAS.some(([id])=>num(ac[CH[id]])!==null)){ box.innerHTML=""; box.style.display="none"; return; }
+    const linhas=MEDIDAS.map(([id,nome,un])=>{
+      const antes=num(ac[CH[id]]), agora=num(el(id)?.value); if(antes===null) return "";
+      let dif="";
+      if(agora!==null){ const d=+(agora-antes).toFixed(1); dif=d===0?'<span class="ana-dif igual">igual</span>':`<span class="ana-dif ${d<0?"menos":"mais"}">${d>0?"+":""}${String(d).replace(".",",")} ${un}</span>`; }
+      return `<div class="ana-comp-linha"><span>${nome}</span><span>${String(antes).replace(".",",")} ${un} → ${agora!==null?String(agora).replace(".",",")+" "+un:"—"}</span>${dif}</div>`;
+    }).join("");
+    box.style.display="";
+    box.innerHTML=`<div class="ana-comp-titulo">📏 Comparação com a anamnese de ${dataBR(a.data)}</div>${linhas}`;
+  }
+
+  /* Carregar última anamnese para atualizar */
+  function setv(id,v){ const i=el(id); if(i && v!=null) i.value=v; }
+  function carregar(a){
+    if(!a) return;
+    setv("anaData",hoje()); setv("anaQueixa",a.queixa); setv("anaObjetivo",a.objetivo); setv("anaFototipo",a.fototipo); setv("anaTipoPele",a.tipoPele);
+    setv("anaMelasma",a.melasma); setv("anaAcne",a.acne); setv("anaFlacidez",a.flacidez); setv("anaCelulite",a.celulite);
+    const he=a.historicoEstetico||{}; setv("histFezProcedimento",he.fez); setv("histProcedimento",he.procedimento); setv("histData",he.data); setv("histTeveIntercorrencia",he.teveIntercorrencia); setv("histIntercorrencia",he.intercorrencia); setv("histProcedimentosMultiplos",he.procedimentos);
+    const hs=a.historicoSaude||{};
+    Object.keys(hs).forEach(k=>{ const r=document.querySelector(`#anamnese input[name="saude_${k}"][value="${hs[k].resposta==="Sim"?"Sim":"Não"}"]`); if(r){ r.checked=true; try{ toggleSaudeObs(k); }catch(e){} } setv("obs_"+k,hs[k].observacao||""); });
+    if(a.med && !(hs.medicamentos&&hs.medicamentos.observacao)){ const r=document.querySelector('#anamnese input[name="saude_medicamentos"][value="Sim"]'); if(r){ r.checked=true; try{ toggleSaudeObs("medicamentos"); }catch(e){} } setv("obs_medicamentos",a.med); }
+    const ac=a.avaliacaoCorporal||{};
+    const marcados=new Set([...(a.checks||[]),...(ac.achados||[])]);
+    document.querySelectorAll("#anamnese input[type=checkbox]").forEach(c=>{ c.checked=marcados.has(c.value); });
+    if(ac.tipoCorporal){ const r=document.querySelector(`#anamnese input[name="tipoCorporal"][value="${ac.tipoCorporal}"]`); if(r) r.checked=true; }
+    setv("corpData",hoje()); setv("medPeso",ac.peso||a.peso); setv("medAltura",ac.altura||a.altura);
+    Object.keys(CH).forEach(id=>{ if(id!=="medPeso") setv(id,ac[CH[id]]); });
+    setv("avalCorporalObs",ac.observacoes); setv("anaHabitos",a.hab); setv("anaObs",a.obs);
+    try{ calcularIMCAnamnese(); calcularIMCCorporal(); }catch(e){}
+    marcas=Array.isArray(ac.marcas)?ac.marcas.map(m=>({...m})):[]; desenharMarcas();
+    const corp=el("anaSecCorporal"); if(corp && (marcas.length || MEDIDAS.some(([id])=>el(id)&&el(id).value))) corp.open=true;
+    renderComparacao();
+  }
+  function limparExtras(){ document.querySelectorAll("#anamnese .faceCheck").forEach(c=>c.checked=false); marcas=[]; desenharMarcas(); }
+  window.carregarUltimaAnamneseSistema=function(){ const p=pacienteAtual(); const a=p&&anamnesesDo(p)[0]; carregar(a); const b=el("anaAvisoUltima"); if(b) b.innerHTML=`✅ Dados de ${dataBR(a&&a.data)} carregados. Atualize o que mudou, peça a nova assinatura e salve. A anamnese antiga continua guardada no histórico.`; };
+  window.dispensarUltimaAnamneseSistema=function(){ const b=el("anaAvisoUltima"); if(b) b.style.display="none"; };
+  let ultimoPacienteAviso="";
+  function aviso(){
+    const p=pacienteAtual(); let b=el("anaAvisoUltima");
+    const topo=q("#anamnese .form-row"); if(!topo) return;
+    if(!b){ b=document.createElement("div"); b.id="anaAvisoUltima"; b.className="ana-aviso-ultima"; topo.insertAdjacentElement("beforebegin",b); }
+    if(!p){ b.style.display="none"; return; }
+    if(ultimoPacienteAviso===p.nome && b.style.display!=="none" && b.innerHTML) { renderComparacao(); return; }
+    ultimoPacienteAviso=p.nome;
+    const l=anamnesesDo(p);
+    if(!l.length){ b.style.display="none"; limparExtras(); renderComparacao(); return; }
+    b.style.display="";
+    b.innerHTML=`📋 <b>${esc(p.nome)}</b> já tem ${l.length} anamnese(s). A última é de <b>${dataBR(l[0].data)}</b>.
+      <div class="ana-aviso-botoes"><button type="button" class="btn-main" onclick="carregarUltimaAnamneseSistema()">Carregar para atualizar</button><button type="button" class="btn-light" onclick="dispensarUltimaAnamneseSistema()">Começar em branco</button></div>`;
+    renderComparacao();
+  }
+
+  /* Salvar: medicamentos e campos novos */
+  const salvarBase=window.salvarAnamnese;
+  if(typeof salvarBase==="function"){
+    window.salvarAnamnese=function(){
+      const sim=document.querySelector('#anamnese input[name="saude_medicamentos"][value="Sim"]');
+      const t=el("anaMedicamentos"); if(t) t.value=(sim&&sim.checked)?(el("obs_medicamentos")?.value||"Sim"):"";
+      const r=salvarBase.apply(this,arguments);
+      if(r!==false){ ultimoPacienteAviso=""; setTimeout(renderComparacao,50); }
+      return r;
+    };
+    try{ salvarAnamnese=window.salvarAnamnese; }catch(e){}
+  }
+
+  /* Na central: mostra a comparação de medidas e os achados faciais */
+  function montarTudo(){
+    if(!el("anamnese")) return;
+    unificarMedicamentos(); montarFacial(); rotular(); montarMarcacao(); montarSessoes();
+    MEDIDAS.forEach(([id])=>{ const i=el(id); if(i && !i.dataset.v21){ i.dataset.v21="1"; i.setAttribute("inputmode","decimal"); i.addEventListener("input",renderComparacao); } });
+    const sel=el("anaPaciente"); if(sel && !sel.dataset.v21){ sel.dataset.v21="1"; sel.addEventListener("change",()=>{ ultimoPacienteAviso=""; aviso(); }); }
+    aviso();
+  }
+  const abrirBase=window.abrirTela;
+  if(typeof abrirBase==="function"){
+    window.abrirTela=function(id){ const r=abrirBase.apply(this,arguments); if(id==="anamnese") setTimeout(()=>{ ultimoPacienteAviso=""; montarTudo(); },120); return r; };
+    try{ abrirTela=window.abrirTela; }catch(e){}
+  }
+  const fluxoBase=window.abrirTelaFluxoSilencioso;
+  if(typeof fluxoBase==="function"){
+    window.abrirTelaFluxoSilencioso=function(id){ const r=fluxoBase.apply(this,arguments); if(id==="anamnese") setTimeout(()=>{ ultimoPacienteAviso=""; montarTudo(); },120); return r; };
+    try{ abrirTelaFluxoSilencioso=window.abrirTelaFluxoSilencioso; }catch(e){}
+  }
+  const selFluxo=window.selecionarPacienteFluxo;
+  if(typeof selFluxo==="function"){
+    window.selecionarPacienteFluxo=function(){ const r=selFluxo.apply(this,arguments); try{ if(el("anamnese")&&el("anamnese").classList.contains("active")) setTimeout(aviso,60); }catch(e){} return r; };
+    try{ selecionarPacienteFluxo=window.selecionarPacienteFluxo; }catch(e){}
+  }
+  montarTudo(); setTimeout(montarTudo,1600);
+})();
+</script>
+<style>
+/* v21 - Fotos */
+.fot-espaco{margin:10px 0;padding:10px 12px;border-radius:14px;border:1px solid var(--line);background:#fffdfb}
+.fot-espaco-barra{height:8px;border-radius:99px;background:#f0e5df;overflow:hidden;margin-bottom:6px}
+.fot-espaco-barra i{display:block;height:100%;background:#7fb08a}
+.fot-espaco.medio .fot-espaco-barra i{background:#d9a15f}.fot-espaco.alto .fot-espaco-barra i{background:#c0504d}
+.fot-espaco small{color:var(--muted)}
+.fot-lgpd{margin-top:8px;font-size:13px;font-weight:bold;padding:8px 12px;border-radius:12px;background:#e9f7ef;color:#287a45}
+.fot-lgpd.sem-rosto{background:#fff3cd;color:#856404}.fot-lgpd.nao{background:#fdecea;color:#9f2f2f}
+.fot-camera{display:inline-flex;align-items:center;gap:6px;cursor:pointer;padding:10px 16px;border-radius:12px;margin:0 0 10px;font-weight:bold}
+.fot-previa{margin:6px 0 12px;padding:12px;border:1px dashed var(--line);border-radius:16px;background:#fffdfb}
+.fot-previa-titulo{font-weight:bold;font-size:14px;margin-bottom:10px}
+.fot-previa-grade{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
+.fot-previa-item{display:flex;flex-direction:column;gap:6px;background:#fff;border:1px solid var(--line);border-radius:14px;padding:8px}
+.fot-previa-item img{width:100%;height:140px;object-fit:cover;border-radius:10px}
+.fot-previa-item select{margin:0;font-size:12px;padding:8px}
+.fot-previa-item button{padding:6px;font-size:12px}
+.fot-filtros{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:6px}
+.fot-filtros button{padding:8px 14px;border-radius:999px;border:1px solid var(--line);background:#fff8f4;color:var(--text);font-size:13px}
+.fot-filtros button.ativo{background:linear-gradient(135deg,#d9a15f,#b8893b);color:#fff;border-color:transparent}
+.fot-filtros .fot-btn-comparar{margin-left:auto;color:#fff}
+.fot-data{font-weight:bold;color:var(--gold);margin:10px 0 0;border-bottom:1px solid var(--line);padding-bottom:6px}
+.fot-apagar{margin-top:6px;padding:6px 10px!important;font-size:12px!important;color:#9f2f2f!important}
+.fot-visor{position:fixed;inset:0;background:rgba(20,12,10,.88);z-index:99999;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;cursor:zoom-out;color:#fff;font-size:14px}
+.fot-visor img{max-width:94vw;max-height:86vh;object-fit:contain;border-radius:10px}
+.fot-comp-escolha{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.fot-comp-escolha label{display:flex;flex-direction:column;font-size:12px;font-weight:bold;color:var(--muted)}
+.fot-comp-modos{display:flex;gap:8px;margin:6px 0 12px}
+.fot-comp-modos button{padding:8px 14px;border-radius:999px;border:1px solid var(--line);background:#fff8f4;font-size:13px}
+.fot-comp-modos button.ativo{background:#4a332c;color:#fff}
+.fot-barra{position:relative;width:100%;max-width:760px;margin:0 auto;border-radius:16px;overflow:hidden;background:#000;user-select:none}
+.fot-barra .fot-b{display:block;width:100%;max-height:70vh;object-fit:contain}
+.fot-a-caixa{position:absolute;inset:0 auto 0 0;width:50%;overflow:hidden}
+.fot-a-caixa .fot-a{display:block;object-fit:contain;max-width:none;background:#000}
+.fot-linha{position:absolute;top:0;bottom:0;width:3px;background:#fff;left:50%;transform:translateX(-50%);box-shadow:0 0 8px rgba(0,0,0,.4)}
+.fot-et{position:absolute;top:10px;background:rgba(0,0,0,.55);color:#fff;font-size:12px;font-weight:bold;padding:5px 10px;border-radius:999px}
+.fot-et.esq{left:10px}.fot-et.dir{right:10px}
+.fot-range{width:100%;max-width:760px;display:block;margin:10px auto 0}
+.fot-lado{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.fot-lado figure{margin:0;background:#fff;border:1px solid var(--line);border-radius:14px;padding:8px}
+.fot-lado img{width:100%;max-height:62vh;object-fit:contain;border-radius:10px;background:#000}
+.fot-lado figcaption{text-align:center;font-weight:bold;font-size:13px;margin-top:6px}
+.fot-comp-acoes{display:flex;gap:10px;flex-wrap:wrap;margin-top:14px}
+.fot-comp-acoes button{width:auto;padding:12px 18px}
+@media(max-width:640px){.fot-comp-escolha,.fot-lado{grid-template-columns:1fr}}
+</style>
+<script>
+/* v21 - Fotos: espaço, prévia com posição por foto, câmera, comparação no app, galeria por data, imagem para divulgação */
+(function(){
+  function el(id){ return document.getElementById(id); }
+  function esc(v){ return String(v==null?"":v).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/"/g,"&quot;"); }
+  function dataBR(iso){ const m=String(iso||"").match(/^(\d{4})-(\d{2})-(\d{2})/); return m?m[3]+"/"+m[2]+"/"+m[1]:(iso||""); }
+  function ehAdmin(){ try{ const u=usuarioAtualSistema(); return usuarioSuporteSuperadminPainelSistema(u) || perfilUsuarioSistema(u)==="Administrador"; }catch(e){ return true; } }
+  function pacienteNome(){ try{ return pacienteProntuarioSelecionado(); }catch(e){ return ""; } }
+  function fotosDe(nome){ try{ return get("fotos").filter(f=>f.paciente===nome); }catch(e){ return []; } }
+  function src(f){ return (f && (f.imagem || f.miniatura)) || ""; }
+
+  /* ===== 1. Espaço ===== */
+  function espacoUsado(){ let t=0; try{ for(let i=0;i<localStorage.length;i++){ const k=localStorage.key(i); t+=(k.length+(localStorage.getItem(k)||"").length)*2; } }catch(e){} return t; }
+  const LIMITE=5*1024*1024;
+  window.espacoAparelhoSistema=function(){ const u=espacoUsado(); return {usado:u,limite:LIMITE,pct:Math.min(100,Math.round(u/LIMITE*100))}; };
+  function htmlEspaco(){
+    const e=window.espacoAparelhoSistema(); const mb=x=>(x/1048576).toFixed(1).replace(".",",");
+    const cls=e.pct>=85?"alto":(e.pct>=65?"medio":"ok");
+    return `<div class="fot-espaco ${cls}"><div class="fot-espaco-barra"><i style="width:${e.pct}%"></i></div><small>Espaço usado neste aparelho: <b>${mb(e.usado)} MB</b> de cerca de ${mb(e.limite)} MB (${e.pct}%).${e.pct>=65?" Ligue o online para as fotos saírem deste aparelho e liberar espaço.":""}</small></div>`;
+  }
+  function lerArquivo(arq){ return new Promise((ok,erro)=>{ const r=new FileReader(); r.onload=()=>ok(r.result); r.onerror=erro; r.readAsDataURL(arq); }); }
+  function reduzir(url,max,q){ return new Promise(ok=>{ const img=new Image(); img.onload=()=>{ try{ const k=Math.min(1,max/Math.max(img.width,img.height)); const c=document.createElement("canvas"); c.width=Math.max(1,Math.round(img.width*k)); c.height=Math.max(1,Math.round(img.height*k)); c.getContext("2d").drawImage(img,0,0,c.width,c.height); ok({url:c.toDataURL("image/jpeg",q),w:c.width,h:c.height}); }catch(e){ ok({url,w:0,h:0}); } }; img.onerror=()=>ok({url,w:0,h:0}); img.src=url; }); }
+  window.comprimirArquivoImagemProntuario=async function(arquivo){
+    const original=await lerArquivo(arquivo);
+    if(!String(arquivo.type||"").startsWith("image/")) return {imagem:original,tamanhoOriginal:arquivo.size||0,tamanhoFinal:original.length,comprimida:false};
+    const r=await reduzir(original,1280,0.72);
+    const usar=r.url.length<original.length?r.url:original;
+    return {imagem:usar,tamanhoOriginal:arquivo.size||original.length,tamanhoFinal:usar.length,comprimida:usar!==original,largura:r.w,altura:r.h};
+  };
+  try{ comprimirArquivoImagemProntuario=window.comprimirArquivoImagemProntuario; }catch(e){}
+
+  function online(){ try{ const o=configOnlineSistema(); const db=clienteSupabaseSistema(); return (o&&o.ativo&&o.clinicId&&db)?{o,db}:null; }catch(e){ return null; } }
+  async function liberarCopiasLocais(){
+    const c=online(); if(!c) return 0;
+    let fotos=get("fotos"); const alvo=fotos.filter(f=>f.onlinePath && /^data:/.test(f.imagem||""));
+    if(!alvo.length) return 0;
+    for(const f of alvo){ if(!f.miniatura){ const t=await reduzir(f.imagem,260,0.6); f.miniatura=t.url; } f.imagem=""; }
+    set("fotos",fotos);
+    await atualizarLinks(true);
+    return alvo.length;
+  }
+  let atualizando=null;
+  async function atualizarLinks(forcar){
+    const c=online(); if(!c) return;
+    if(atualizando) return atualizando;
+    atualizando=(async()=>{
+      try{
+        const fotos=get("fotos"); const agora=Date.now();
+        const precisa=fotos.filter(f=>f.onlinePath && !/^data:/.test(f.imagem||"") && (forcar || !f.linkAte || f.linkAte<agora+3600000 || !f.imagem));
+        if(!precisa.length) return;
+        const paths=precisa.map(f=>f.onlinePath);
+        const r=await c.db.storage.from("clinical-photos").createSignedUrls(paths,60*60*24*6);
+        if(r.error || !Array.isArray(r.data)) return;
+        const mapa={}; r.data.forEach(x=>{ if(x && x.signedUrl) mapa[x.path]=x.signedUrl; });
+        let mudou=false;
+        fotos.forEach(f=>{ if(mapa[f.onlinePath]){ f.imagem=mapa[f.onlinePath]; f.linkAte=agora+6*86400000; mudou=true; } });
+        if(mudou){ set("fotos",fotos); }
+      }catch(e){ console.warn("Links das fotos:",e); }
+      finally{ atualizando=null; }
+    })();
+    return atualizando;
+  }
+  window.atualizarLinksFotosSistema=atualizarLinks;
+  /* Envia só as fotos que ainda estão neste aparelho (não manda de novo as que já estão no online) */
+  window.enviarFotosOnlineSistema=async function(){
+    const msg=el("onlineStatusSistema");
+    try{ salvarConfigOnlineRapidoSistema(); }catch(e){}
+    const c=online();
+    if(!c){ if(msg) msg.innerText="Configure e ative a conexão online antes de enviar fotos."; return; }
+    const sessao=await c.db.auth.getSession();
+    if(!sessao.data.session){ if(msg) msg.innerText="Entre no acesso online antes de enviar fotos."; return; }
+    const fotos=get("fotos").filter(f=>f && /^data:/.test(f.imagem||""));
+    if(!fotos.length){ if(msg) msg.innerText="Todas as fotos já estão no online."; return; }
+    if(msg) msg.innerText=`Enviando ${fotos.length} foto(s) para o online...`;
+    let ok=0, falhas=0, ultimoErro="";
+    for(const foto of fotos){
+      try{
+        const patientId=await obterPacienteOnlineIdSistema(foto.paciente,foto.pacienteId,foto.pacienteOnlineId);
+        if(!patientId) throw new Error("Paciente não localizado: "+(foto.paciente||""));
+        const blob=dataUrlParaBlobSistema(foto.imagem); if(!blob) throw new Error("Imagem inválida");
+        const caminho=`${c.o.clinicId}/${patientId}/${foto.data||hojeProntuarioPro()}-${foto.id||Date.now()}.${extensaoFotoOnlineSistema(foto)}`;
+        const envio=await c.db.storage.from("clinical-photos").upload(caminho,blob,{contentType:blob.type||"image/jpeg",upsert:true});
+        if(envio.error) throw envio.error;
+        await upsertOnlineSistema("clinical_photos",fotoParaOnlineSistema(foto,patientId,caminho));
+        foto.onlinePath=caminho; ok++;
+      }catch(e){ falhas++; ultimoErro=e.message||String(e); }
+    }
+    if(ok){ const locais=get("fotos"); const env=new Map(fotos.filter(f=>f.onlinePath).map(f=>[String(f.id),f.onlinePath])); locais.forEach(f=>{ if(env.has(String(f.id))) f.onlinePath=env.get(String(f.id)); }); set("fotos",locais); }
+    let liberadas=0; try{ liberadas=await liberarCopiasLocais(); }catch(e){ console.warn(e); }
+    if(msg) msg.innerText=falhas?`Fotos enviadas em parte: ${ok} enviada(s), ${falhas} com problema. Último erro: ${ultimoErro}.`:`${ok} foto(s) enviada(s) para o online.${liberadas?" "+liberadas+" saíram deste aparelho para liberar espaço.":""}`;
+    if(liberadas) atualizarAbaFotos();
+  };
+  try{ enviarFotosOnlineSistema=window.enviarFotosOnlineSistema; }catch(e){}
+
+  /* ===== 2 e 3. Prévia, posição por foto e câmera ===== */
+  let selecionadas=[]; // {arquivo, url, tipo}
+  function opcoesTipo(atual){
+    const s=el("prontFotoTipo"); const ops=s?[...s.options].map(o=>o.value||o.text):["Antes - Frente","Depois - Frente","Registro clínico"];
+    return ops.map(o=>`<option ${o===atual?"selected":""}>${esc(o)}</option>`).join("");
+  }
+  function renderPrevia(){
+    const box=el("fotPrevia"); if(!box) return;
+    if(!selecionadas.length){ box.innerHTML=""; box.style.display="none"; return; }
+    box.style.display="";
+    box.innerHTML=`<div class="fot-previa-titulo">${selecionadas.length} foto(s) escolhida(s). Confira e marque a posição de cada uma:</div><div class="fot-previa-grade">`+
+      selecionadas.map((s,i)=>`<div class="fot-previa-item"><img src="${s.url}" alt=""><select onchange="fotTipoSistema(${i},this.value)">${opcoesTipo(s.tipo)}</select><button type="button" class="btn-light" onclick="fotRemoverSistema(${i})">Tirar</button></div>`).join("")+"</div>";
+  }
+  window.fotTipoSistema=function(i,v){ if(selecionadas[i]) selecionadas[i].tipo=v; };
+  window.fotRemoverSistema=function(i){ selecionadas.splice(i,1); renderPrevia(); };
+  async function adicionarArquivos(lista){
+    const padrao=el("prontFotoTipo")?.value||"Registro clínico";
+    for(const arq of [...lista]){ if(!String(arq.type||"").startsWith("image/")) continue; const url=await lerArquivo(arq); const t=await reduzir(url,320,0.7); selecionadas.push({arquivo:arq,url:t.url,tipo:padrao}); }
+    renderPrevia();
+  }
+  function montarAbaFotos(){
+    const input=el("prontFotoArquivos"); if(!input) return;
+    if(!input.dataset.v21){
+      input.dataset.v21="1";
+      input.addEventListener("change",()=>{ adicionarArquivos(input.files); setTimeout(()=>{ input.value=""; },50); });
+      const cam=document.createElement("label"); cam.className="btn-light fot-camera";
+      cam.innerHTML='📷 Tirar foto agora<input type="file" accept="image/*" capture="environment" style="display:none">';
+      cam.querySelector("input").addEventListener("change",ev=>{ adicionarArquivos(ev.target.files); ev.target.value=""; });
+      const lab=input.closest("label")||input; lab.insertAdjacentElement("afterend",cam);
+      const pv=document.createElement("div"); pv.id="fotPrevia"; pv.className="fot-previa"; cam.insertAdjacentElement("afterend",pv);
+      const tipo=el("prontFotoTipo"); const lt=tipo&&tipo.closest("label"); if(lt){ const sp=lt.querySelector("span"); if(sp) sp.textContent="Posição padrão (dá para mudar em cada foto)"; }
+    }
+    renderPrevia();
+    const resumo=document.querySelector("#areaProntuario .prontuario-fotos-resumo");
+    if(resumo && !el("fotEspacoBox")){ const d=document.createElement("div"); d.id="fotEspacoBox"; resumo.insertAdjacentElement("afterend",d); }
+    const eb=el("fotEspacoBox"); if(eb) eb.innerHTML=htmlEspaco();
+    const nome=pacienteNome(); const p=nome&&get("pacientes").find(x=>x.nome===nome);
+    const c=p&&window.consentimentoPacienteSistema?window.consentimentoPacienteSistema(p):null;
+    if(eb && c && c.imagem){ const t={sim:"✅ Autoriza uso das fotos para divulgação.",["sem-rosto"]:"⚠️ Autoriza divulgação só SEM mostrar o rosto.",nao:"🚫 NÃO autoriza uso das fotos para divulgação (só uso clínico)."}[c.imagem]; if(t) eb.insertAdjacentHTML("beforeend",`<div class="fot-lgpd ${c.imagem}">${t}</div>`); }
+  }
+  function atualizarAbaFotos(){ try{ if(typeof prontuarioAbaAtual!=="undefined" && prontuarioAbaAtual==="fotos") renderProntuarioProfissional(); }catch(e){} }
+
+  const salvarBase=window.salvarFotosProntuarioPacienteAtual;
+  window.salvarFotosProntuarioPacienteAtual=async function(){
+    const paciente=pacienteNome();
+    if(!paciente){ alert("Selecione o paciente no prontuário antes de salvar fotos."); return false; }
+    if(!selecionadas.length){ alert("Escolha ou tire pelo menos uma foto."); return false; }
+    const data=el("prontFotoData")?.value || hojeProntuarioPro();
+    const obs=el("prontFotoObs")?.value || "";
+    const novas=[];
+    for(const s of selecionadas){
+      const info=await window.comprimirArquivoImagemProntuario(s.arquivo);
+      novas.push({id:Date.now()+Math.floor(Math.random()*100000),paciente,pacienteId:pacienteIdProntuarioSistema(paciente),pacienteOnlineId:pacienteOnlineIdProntuarioSistema(paciente),data,tipo:s.tipo,nomeArquivo:s.arquivo.name,imagem:info.imagem,tamanhoOriginal:info.tamanhoOriginal,tamanhoFinal:info.tamanhoFinal,comprimida:info.comprimida,obs,oculto:true});
+    }
+    const fotos=get("fotos"); novas.forEach(f=>fotos.push(f));
+    try{ set("fotos",fotos); }
+    catch(e){
+      alert("⚠️ O espaço deste aparelho acabou e as fotos NÃO foram salvas.\n\nO que fazer: ligue o online (Configurações → Online) e clique em “Enviar tudo”. As fotos que já estão no online saem deste aparelho e liberam espaço. Depois tente de novo.");
+      return false;
+    }
+    selecionadas=[]; const o=el("prontFotoObs"); if(o) o.value="";
+    try{ renderProntuarioProfissional(); }catch(e){}
+    try{ sincronizarModuloAposSalvarSistema("fotos"); }catch(e){}
+    alert(novas.length===1?"Foto salva no prontuário do paciente.":novas.length+" fotos salvas no prontuário do paciente.");
+    return true;
+  };
+  try{ salvarFotosProntuarioPacienteAtual=window.salvarFotosProntuarioPacienteAtual; }catch(e){}
+
+  /* Salvar fotos e ir para a evolução SEM perder a paciente selecionada (antes ela sumia) */
+  window.salvarFotosProntuarioEContinuar=async function(){
+    const nome=pacienteNome();
+    let ok=false; try{ ok=await window.salvarFotosProntuarioPacienteAtual(); }catch(e){ console.warn(e); alert("Não foi possível salvar as fotos: "+(e.message||e)); return; }
+    if(ok===false) return;
+    try{ window.pacienteFluxoAtual=nome; }catch(e){}
+    const sel=el("prontPaciente"); if(sel && nome) sel.value=nome;
+    try{ prontuarioAbaAtual="evolucao"; }catch(e){}
+    try{ renderProntuarioProfissional(); renderCobrancasProntuario(); }catch(e){}
+    setTimeout(()=>{ try{ rolarParaElementoPacienteCentral(".prontuario-evolucao-grid"); }catch(e){} },80);
+  };
+  try{ salvarFotosProntuarioEContinuar=window.salvarFotosProntuarioEContinuar; }catch(e){}
+
+  /* ===== 5. Galeria por data, com filtro e apagar ===== */
+  let filtro="todas";
+  const FILTROS=[["todas","Todas"],["antes","Antes"],["depois","Depois"],["rosto","Rosto"],["corpo","Corpo"],["retorno","Retorno / durante"]];
+  function passa(f){ const t=String(f.tipo||"").toLowerCase(); if(filtro==="todas") return true; if(filtro==="rosto") return !t.includes("corpo") && (t.includes("frente")||t.includes("perfil")); if(filtro==="corpo") return t.includes("corpo"); if(filtro==="retorno") return t.includes("retorno")||t.includes("durante"); return t.includes(filtro); }
+  let nomeGaleria="";
+  function renderGaleria(){
+    const conteudo=el("modalFotosProntuarioConteudo"); if(!conteudo) return;
+    const fotos=fotosDe(nomeGaleria).filter(passa).sort((a,b)=>String(b.data||"").localeCompare(String(a.data||""))||(Number(b.id)-Number(a.id)));
+    const grupos={}; fotos.forEach(f=>{ (grupos[f.data||"sem data"]=grupos[f.data||"sem data"]||[]).push(f); });
+    const admin=ehAdmin();
+    let html=`<div class="fot-filtros" style="grid-column:1/-1">${FILTROS.map(([id,n])=>`<button type="button" class="${filtro===id?"ativo":""}" onclick="fotFiltroSistema('${id}')">${n}</button>`).join("")}<button type="button" class="btn-main fot-btn-comparar" onclick="compararFotosProntuario(${JSON.stringify(nomeGaleria).replace(/"/g,"&quot;")})">↔️ Comparar antes e depois</button></div>`;
+    if(!fotos.length) html+=`<div class="prontuario-vazio" style="grid-column:1/-1">Nenhuma foto ${filtro==="todas"?"":"neste filtro "}para este paciente.</div>`;
+    Object.keys(grupos).forEach(d=>{
+      html+=`<div class="fot-data" style="grid-column:1/-1">📅 ${dataBR(d)} · ${grupos[d].length} foto(s)</div>`;
+      html+=grupos[d].map(f=>`<div class="modal-fotos-card"><img src="${esc(src(f))}" alt="${esc(f.tipo)}" onclick="fotAmpliarSistema('${f.id}')" style="cursor:zoom-in"><b>${esc(f.tipo||"Foto clínica")}</b><small>${dataBR(f.data)}${f.obs?" · "+esc(f.obs):""}${f.onlinePath?" · ☁️ no online":""}</small>${admin?`<button type="button" class="btn-light fot-apagar" onclick="fotApagarSistema('${f.id}')">Apagar</button>`:""}</div>`).join("");
+    });
+    conteudo.innerHTML=html;
+  }
+  window.fotFiltroSistema=function(id){ filtro=id; renderGaleria(); };
+  window.abrirFotosProntuario=function(nome){
+    const modal=el("modalFotosProntuario"); const titulo=el("modalFotosProntuarioTitulo"); if(!modal) return;
+    nomeGaleria=nome; if(titulo) titulo.innerText="Fotos de "+nome;
+    renderGaleria(); modal.classList.add("ativa");
+    atualizarLinks(false).then(()=>{ if(modal.classList.contains("ativa") && nomeGaleria===nome && !el("fotComparador")) renderGaleria(); });
+  };
+  try{ abrirFotosProntuario=window.abrirFotosProntuario; }catch(e){}
+  window.fotAmpliarSistema=function(id){
+    const f=get("fotos").find(x=>String(x.id)===String(id)); if(!f) return;
+    const v=document.createElement("div"); v.className="fot-visor"; v.onclick=()=>v.remove();
+    v.innerHTML=`<img src="${esc(src(f))}" alt=""><div>${esc(f.tipo||"")} · ${dataBR(f.data)} · clique para fechar</div>`;
+    document.body.appendChild(v);
+  };
+  window.fotApagarSistema=async function(id){
+    if(!ehAdmin()) return;
+    const fotos=get("fotos"); const f=fotos.find(x=>String(x.id)===String(id)); if(!f) return;
+    if(!confirm(`Apagar esta foto (${f.tipo||"foto"} de ${dataBR(f.data)})?\n\nEla sai deste aparelho e do online. Não dá para desfazer.`)) return;
+    set("fotos",fotos.filter(x=>String(x.id)!==String(id)));
+    const c=online();
+    if(c){ try{ await c.db.from("clinical_photos").delete().eq("clinic_id",c.o.clinicId).eq("local_id",String(f.id)); if(f.onlinePath) await c.db.storage.from("clinical-photos").remove([f.onlinePath]); }catch(e){ console.warn("Apagar foto online:",e); } }
+    renderGaleria(); try{ renderProntuarioProfissional(); }catch(e){}
+  };
+
+  /* ===== 4 e 6. Comparação dentro do app e imagem para divulgação ===== */
+  function rotuloFoto(f){ return dataBR(f.data)+" · "+(f.tipo||"Foto"); }
+  window.compararFotosProntuario=function(nome){
+    nomeGaleria=nome||nomeGaleria||pacienteNome();
+    const fotos=fotosDe(nomeGaleria).sort((a,b)=>String(a.data||"").localeCompare(String(b.data||"")));
+    const modal=el("modalFotosProntuario"); const conteudo=el("modalFotosProntuarioConteudo"); const titulo=el("modalFotosProntuarioTitulo");
+    if(!modal||!conteudo) return;
+    if(titulo) titulo.innerText="Comparar fotos de "+nomeGaleria;
+    if(fotos.length<2){ conteudo.innerHTML=`<div class="prontuario-vazio" style="grid-column:1/-1">Para comparar, salve pelo menos 2 fotos deste paciente.</div>`; modal.classList.add("ativa"); return; }
+    const antes=fotos.find(f=>/antes/i.test(f.tipo||""))||fotos[0];
+    const depois=[...fotos].reverse().find(f=>/depois/i.test(f.tipo||"") && f!==antes)||fotos[fotos.length-1];
+    const ops=sel=>fotos.map(f=>`<option value="${f.id}" ${String(f.id)===String(sel.id)?"selected":""}>${esc(rotuloFoto(f))}</option>`).join("");
+    conteudo.innerHTML=`<div id="fotComparador" style="grid-column:1/-1">
+      <div class="fot-comp-escolha"><label>Foto 1 (antes)<select id="fotCompA" onchange="fotCompAtualizarSistema()">${ops(antes)}</select></label><label>Foto 2 (depois)<select id="fotCompB" onchange="fotCompAtualizarSistema()">${ops(depois)}</select></label></div>
+      <div class="fot-comp-modos"><button type="button" class="ativo" id="fotModoBarra" onclick="fotCompModoSistema('barra')">Arrastar a barra</button><button type="button" id="fotModoLado" onclick="fotCompModoSistema('lado')">Lado a lado</button></div>
+      <div id="fotCompArea"></div>
+      <div class="fot-comp-acoes"><button type="button" class="btn-main" onclick="fotBaixarComparacaoSistema()">⬇️ Baixar imagem para divulgação</button><button type="button" class="btn-light" onclick="abrirFotosProntuario(${JSON.stringify(nomeGaleria).replace(/"/g,"&quot;")})">Voltar para a galeria</button></div>
+    </div>`;
+    modal.classList.add("ativa"); modo="barra"; window.fotCompAtualizarSistema();
+    atualizarLinks(false).then(()=>{ if(el("fotComparador")) window.fotCompAtualizarSistema(); });
+  };
+  try{ compararFotosProntuario=window.compararFotosProntuario; }catch(e){}
+  let modo="barra";
+  function fotoPorId(id){ return get("fotos").find(x=>String(x.id)===String(id)); }
+  window.fotCompModoSistema=function(m){ modo=m; el("fotModoBarra")?.classList.toggle("ativo",m==="barra"); el("fotModoLado")?.classList.toggle("ativo",m==="lado"); window.fotCompAtualizarSistema(); };
+  window.fotCompAtualizarSistema=function(){
+    const a=fotoPorId(el("fotCompA")?.value), b=fotoPorId(el("fotCompB")?.value), area=el("fotCompArea"); if(!a||!b||!area) return;
+    if(modo==="lado"){
+      area.innerHTML=`<div class="fot-lado"><figure><img src="${esc(src(a))}"><figcaption>ANTES · ${dataBR(a.data)}</figcaption></figure><figure><img src="${esc(src(b))}"><figcaption>DEPOIS · ${dataBR(b.data)}</figcaption></figure></div>`;
+      return;
+    }
+    area.innerHTML=`<div class="fot-barra" id="fotBarra"><img class="fot-b" src="${esc(src(b))}"><div class="fot-a-caixa" id="fotACaixa"><img class="fot-a" src="${esc(src(a))}"></div><div class="fot-linha" id="fotLinha"></div><span class="fot-et esq">ANTES · ${dataBR(a.data)}</span><span class="fot-et dir">DEPOIS · ${dataBR(b.data)}</span></div><input type="range" min="0" max="100" value="50" class="fot-range" oninput="fotBarraSistema(this.value)"><small class="ana-dica">Arraste a barra para ver antes e depois.</small>`;
+    const ajustar=()=>{ const c=el("fotBarra"), ia=document.querySelector("#fotACaixa .fot-a"), b2=document.querySelector("#fotBarra .fot-b"); if(c&&ia){ ia.style.width=c.clientWidth+"px"; if(b2) ia.style.height=b2.clientHeight+"px"; ia.style.maxHeight="none"; } };
+    const ib=document.querySelector("#fotBarra .fot-b"); if(ib) ib.onload=ajustar; ajustar(); window.fotBarraSistema(50);
+  };
+  window.fotBarraSistema=function(v){ const c=el("fotACaixa"), l=el("fotLinha"); if(c) c.style.width=v+"%"; if(l) l.style.left=v+"%"; };
+  function carregarImg(url){ return new Promise((ok,erro)=>{ const i=new Image(); if(!/^data:/.test(url)) i.crossOrigin="anonymous"; i.onload=()=>ok(i); i.onerror=()=>erro(new Error("Não foi possível carregar a foto.")); i.src=url; }); }
+  function cobrir(ctx,img,x,y,w,h){ const k=Math.max(w/img.width,h/img.height); const sw=w/k, sh=h/k; ctx.drawImage(img,(img.width-sw)/2,(img.height-sh)/2,sw,sh,x,y,w,h); }
+  window.fotBaixarComparacaoSistema=async function(){
+    const a=fotoPorId(el("fotCompA")?.value), b=fotoPorId(el("fotCompB")?.value); if(!a||!b) return;
+    const p=get("pacientes").find(x=>x.nome===nomeGaleria);
+    const c=p&&window.consentimentoPacienteSistema?window.consentimentoPacienteSistema(p):null;
+    const aut=c&&c.imagem;
+    if(aut==="nao"){ if(!confirm("🚫 Esta paciente NÃO autorizou o uso das fotos para divulgação.\n\nA imagem só pode ser usada internamente (por exemplo, para mostrar a ela).\n\nBaixar mesmo assim só para uso interno?")) return; }
+    else if(aut==="sem-rosto"){ alert("⚠️ Esta paciente só autorizou divulgação SEM mostrar o rosto.\n\nAntes de postar, corte ou cubra o rosto na imagem."); }
+    else if(aut!=="sim"){ if(!confirm("A autorização de uso de imagem desta paciente ainda não foi perguntada (veja no cadastro, em “Autorizações (LGPD)”).\n\nSó publique se ela autorizar. Baixar a imagem?")) return; }
+    try{
+      const [ia,ib]=await Promise.all([carregarImg(src(a)),carregarImg(src(b))]);
+      const W=1080,H=1080,top=0,alt=900; const cv=document.createElement("canvas"); cv.width=W; cv.height=H; const ctx=cv.getContext("2d");
+      ctx.fillStyle="#ffffff"; ctx.fillRect(0,0,W,H);
+      cobrir(ctx,ia,0,top,W/2-3,alt); cobrir(ctx,ib,W/2+3,top,W/2-3,alt);
+      ctx.fillStyle="rgba(0,0,0,.45)"; ctx.fillRect(20,20,250,56); ctx.fillRect(W/2+20,20,260,56);
+      ctx.fillStyle="#fff"; ctx.font="bold 30px Arial"; ctx.fillText("ANTES",36,58); ctx.fillText("DEPOIS",W/2+36,58);
+      ctx.font="20px Arial"; ctx.fillText(dataBR(a.data),150,58); ctx.fillText(dataBR(b.data),W/2+160,58);
+      ctx.fillStyle="#fffaf7"; ctx.fillRect(0,alt,W,H-alt);
+      let conf={}; try{ conf=configSistema()||{}; }catch(e){}
+      const tema=window.temaClinicaSistema?window.temaClinicaSistema():{};
+      let x=40;
+      if(tema.logo){ try{ const lg=await carregarImg(tema.logo); ctx.drawImage(lg,40,alt+30,120,120); x=180; }catch(e){} }
+      ctx.fillStyle="#4a332c"; ctx.font="bold 38px Arial"; ctx.fillText(conf.clinica||"",x,alt+82);
+      ctx.font="24px Arial"; ctx.fillStyle="#7a635b"; ctx.fillText([conf.insta,conf.whats].filter(Boolean).join("  ·  "),x,alt+124);
+      const link=document.createElement("a"); link.download=`antes-depois-${String(nomeGaleria||"paciente").split(" ")[0].toLowerCase()}-${b.data||"foto"}.jpg`;
+      link.href=cv.toDataURL("image/jpeg",0.9); document.body.appendChild(link); link.click(); link.remove();
+    }catch(e){ alert("Não consegui montar a imagem: "+(e.message||e)+"\nSe as fotos estão só no online, abra a galeria uma vez para carregá-las e tente de novo."); }
+  };
+
+  /* ===== Liga tudo ===== */
+  const renderCentralBase=window.renderProntuarioProfissional;
+  if(typeof renderCentralBase==="function"){
+    window.renderProntuarioProfissional=function(){ const r=renderCentralBase.apply(this,arguments); try{ if(typeof prontuarioAbaAtual!=="undefined" && prontuarioAbaAtual==="fotos") montarAbaFotos(); }catch(e){ console.warn("Fotos:",e); } return r; };
+    try{ renderProntuarioProfissional=window.renderProntuarioProfissional; }catch(e){}
+  }
+  const sincBase=window.sincronizarAoEntrarSistema;
+  if(typeof sincBase==="function"){
+    window.sincronizarAoEntrarSistema=async function(){ const r=await sincBase.apply(this,arguments); try{ await atualizarLinks(false); }catch(e){} return r; };
+  }
+})();
+</script>
+<style>
+/* v21 - Evolução */
+.evo-aviso{margin:4px 0 14px;padding:12px 14px;border-radius:14px;background:#fff8f0;border:1px solid #e6d3b3;font-size:14px}
+.evo-btn-modelo{margin-top:6px;padding:8px 12px!important;font-size:13px!important;width:auto}
+.evo-pos{margin:4px 0 16px;padding:14px;border-radius:16px;background:#e9f7ef;border:1px solid #bfe3cc;color:#24553a;font-size:14px}
+.evo-pos-botoes{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:10px}
+.evo-pos-botoes button{width:auto;padding:9px 14px}
+.evo-dica{color:var(--muted);font-size:13px;margin:4px 0 10px}
+.evo-cartao{border:1px solid var(--line);border-radius:16px;background:#fff;padding:14px;margin-bottom:12px}
+.evo-cartao.com-inter{border-color:#f1b8b3}
+.evo-topo{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:8px}
+.evo-topo b{color:var(--text);font-size:15px}.evo-topo span{color:var(--muted);font-size:13px}
+.evo-campo{padding:6px 0;border-top:1px dashed var(--line)}
+.evo-campo small{display:block;font-size:11px;font-weight:bold;color:var(--muted);text-transform:uppercase;letter-spacing:.03em;margin-bottom:2px}
+.evo-campo div{white-space:pre-wrap;font-size:14px}
+.evo-campo.alerta div{color:#9f2f2f;font-weight:bold}
+.evo-adendo{margin-top:8px;padding:8px 12px;border-left:3px solid #d9a15f;background:#fffaf5;border-radius:8px}
+.evo-adendo small{color:#8a6a3b;font-weight:bold}
+.evo-adendo div{white-space:pre-wrap;font-size:14px}
+.evo-btn-adendo{margin-top:10px;padding:7px 12px!important;font-size:12px!important;width:auto}
+</style>
+<script>
+/* v21 - Evolução: paciente não some, preenche pela agenda, modelos, histórico em cartões, retorno/receber, adendo */
+(function(){
+  function el(id){ return document.getElementById(id); }
+  function esc(v){ return String(v==null?"":v).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;"); }
+  function dataBR(iso){ const m=String(iso||"").match(/^(\d{4})-(\d{2})-(\d{2})/); return m?m[3]+"/"+m[2]+"/"+m[1]:(iso||""); }
+  function hoje(){ try{ return hojeProntuarioPro(); }catch(e){ return new Date().toISOString().slice(0,10); } }
+  function norm(v){ return String(v||"").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"").trim(); }
+  function nomePac(){ try{ return pacienteProntuarioSelecionado(); }catch(e){ return ""; } }
+  function pac(){ const n=nomePac(); try{ return get("pacientes").find(x=>x.nome===n)||{nome:n}; }catch(e){ return {nome:n}; } }
+  function usuario(){ try{ return usuarioAtualSistema()||{}; }catch(e){ return {}; } }
+
+  /* ===== 1. A paciente selecionada não some quando o sistema atualiza as listas ===== */
+  const MANTER=["prontPaciente","anaPaciente","fotoPaciente"];
+  function guardar(){ const v={}; MANTER.forEach(id=>{ const s=el(id); if(s && s.value && s.value!=="Nenhum paciente") v[id]=s.value; }); return v; }
+  const TELA={prontPaciente:"prontuario",anaPaciente:"anamnese",fotoPaciente:"fotos"};
+  function restaurar(v){ Object.keys(v).forEach(id=>{ const s=el(id); if(!s || s.value===v[id]) return;
+    if(![...s.options].some(o=>o.value===v[id])){ const t=el(TELA[id]); if(!(t && t.classList.contains("active"))) return; s.add(new Option(v[id],v[id])); }
+    s.value=v[id]; }); }
+  ["atualizarSelects","atualizarTudo"].forEach(nome=>{
+    const base=window[nome]; if(typeof base!=="function") return;
+    window[nome]=function(){ const v=guardar(); const r=base.apply(this,arguments); try{ restaurar(v); }catch(e){} return r; };
+    try{ if(nome==="atualizarSelects") atualizarSelects=window[nome]; else atualizarTudo=window[nome]; }catch(e){}
+  });
+
+  /* ===== 5. Modelos de texto por procedimento ===== */
+  const MODELOS=[
+    [/toxina|botox|botul/,"Aplicação de toxina botulínica conforme Mapa Botox. Marca/lote/validade registrados. Pontos e doses conforme mapa. Paciente tolerou bem o procedimento.","Não deitar por 4 horas. Não massagear nem pressionar a região por 24 h. Evitar exercício físico intenso, sauna e calor por 24 h. Fazer caretas leves (movimentar a região) nas primeiras horas. Retorno em 15 dias para avaliação e retoque se necessário."],
+    [/preench|labial|rinomodel|mandibul|mento|olheira/,"Preenchimento com ácido hialurônico. Produto, lote e volume registrados. Técnica e plano de aplicação conforme avaliação. Sem intercorrências imediatas.","Compressa fria nas primeiras 24 h, se inchaço. Evitar massagear, sol, calor, exercício intenso e bebida alcoólica por 48 h. Pode haver edema e pequenos hematomas. Retorno em 15 a 30 dias."],
+    [/bioestim|sculptra|radiesse|colag/,"Aplicação de bioestimulador de colágeno. Produto, lote e diluição registrados. Regiões tratadas conforme avaliação.","Massagear a região conforme orientado (5 minutos, 5 vezes ao dia, por 5 dias), se indicado pelo produto. Evitar sol e calor por 48 h. Resultado progressivo em 30 a 90 dias. Próxima sessão conforme protocolo."],
+    [/fio|pdo/,"Inserção de fios de PDO. Tipo, quantidade e vetores registrados. Assepsia e anestesia local realizadas.","Evitar abrir muito a boca e movimentos bruscos do rosto por 7 dias. Dormir de barriga para cima. Não massagear. Evitar exercício intenso por 7 dias. Retorno em 15 dias."],
+    [/skinbooster|hidrata/,"Aplicação de skinbooster em micropápulas nas regiões tratadas. Produto e lote registrados.","Pápulas e vermelhidão podem durar 24 a 48 h. Não usar maquiagem por 12 h. Evitar sol e ácidos por 3 dias. Próxima sessão conforme protocolo."],
+    [/limpeza de pele/,"Limpeza de pele: higienização, esfoliação, emoliência, extração, máscara calmante e protetor solar.","Evitar sol e maquiagem por 24 h. Usar protetor solar diariamente. Não usar ácidos por 48 h. Manutenção a cada 30 a 45 dias."],
+    [/peeling/,"Peeling químico. Ativo, concentração e tempo de contato registrados. Neutralização e protetor solar ao final.","Descamação esperada nos próximos dias: não arrancar as peles. Hidratar bem e usar protetor solar várias vezes ao dia. Evitar sol e ácidos por 7 dias."],
+    [/microagulh|drug delivery|dermapen/,"Microagulhamento. Profundidade das agulhas e ativos aplicados registrados.","Vermelhidão por 24 a 72 h. Não usar maquiagem por 24 h. Evitar sol, piscina e academia por 48 h. Protetor solar obrigatório. Próxima sessão em 30 dias."],
+    [/laser|luz intensa|lavieen|co2/,"Sessão de laser/luz. Equipamento, ponteira e parâmetros (energia, passadas) registrados.","Evitar sol por 7 dias e usar protetor solar. Compressa fria se ardência. Não usar ácidos por 5 dias. Próxima sessão conforme protocolo."],
+    [/radiofreq|ultrassom|hifu|criolip|lipocav|carbox|hidrolipo|mesoter|intradermo/,"Sessão realizada. Equipamento/técnica, região e parâmetros registrados.","Beber bastante água. Manter atividade física e alimentação equilibrada para melhor resultado. Próxima sessão conforme protocolo."],
+    [/drenagem|massagem|modeladora|relaxante/,"Sessão de massagem/drenagem realizada nas regiões indicadas.","Beber bastante água ao longo do dia. Evitar alimentos muito salgados. Próxima sessão conforme pacote."],
+    [/avalia|consulta/,"Avaliação realizada: anamnese, análise da queixa, fotos e explicação das opções de tratamento.","Plano de tratamento proposto e orçamento entregue. Paciente vai decidir e retornar o contato."],
+    [/retorno/,"Retorno para avaliação do resultado.","Resultado avaliado com a paciente. Próximos passos combinados."]
+  ];
+  function modeloDe(proc){ const n=norm(proc); return MODELOS.find(m=>m[0].test(n)); }
+  window.usarModeloEvolucaoSistema=function(){
+    const proc=el("prontEvoProc")?.value||""; const m=modeloDe(proc);
+    if(!m){ alert("Ainda não há modelo para este procedimento. Escreva normalmente."); return; }
+    const c=el("prontEvoConduta"), o=el("prontEvoOrientacoes");
+    if((c&&c.value.trim())||(o&&o.value.trim())){ if(!confirm("Já tem texto escrito. Substituir pelo modelo?")) return; }
+    if(c) c.value=m[1]; if(o) o.value=m[2];
+    const i=el("prontEvoIntercorrencias"); if(i && !i.value.trim()) i.value="Sem intercorrências no atendimento.";
+  };
+
+  /* ===== 3 e 4. Preencher pela agenda de hoje, procedimento obrigatório, profissionais ===== */
+  function agendaDeHoje(p){
+    try{ return get("agenda").filter(x=>!x.bloqueio && x.data===hoje() && registroDoPacienteProntuarioSistema(x,p)).sort((a,b)=>String(a.hora||"").localeCompare(String(b.hora||""))); }catch(e){ return []; }
+  }
+  function garantirOpcao(sel,v){ if(!sel||!v) return; if(![...sel.options].some(o=>o.value===v)) sel.add(new Option(v,v)); sel.value=v; }
+  function nomesProfissionais(){
+    const l=[]; try{ (configSistema().profissionais||[]).forEach(p=>{ const n=typeof p==="string"?p:p&&p.nome; if(n) l.push(n); }); }catch(e){}
+    try{ (get("profissionaisTermo")||[]).forEach(p=>{ if(p&&p.nome) l.push(p.nome); }); }catch(e){}
+    const u=usuario(); if(u.nome && !/^administrador$/i.test(u.nome)) l.push(u.nome);
+    return [...new Set(l.filter(Boolean))];
+  }
+  function prepararFormulario(){
+    const proc=el("prontEvoProc"); if(!proc || proc.dataset.v21) return; proc.dataset.v21="1";
+    const prof=el("prontEvoProfissional");
+    if(prof){ nomesProfissionais().forEach(n=>{ if(![...prof.options].some(o=>o.value===n)) prof.add(new Option(n,n)); }); }
+    const ag=agendaDeHoje(pac());
+    const box=document.createElement("div"); box.className="evo-aviso";
+    const grade=document.querySelector("#areaProntuario .prontuario-evolucao-grid");
+    if(ag.length){
+      const a=ag[0]; const pr=(Array.isArray(a.procedimentos)&&a.procedimentos[0])||{};
+      garantirOpcao(proc,pr.procedimento||a.proc||""); if(prof && pr.profissional) garantirOpcao(prof,pr.profissional);
+      box.innerHTML=`📅 Agendamento de hoje às <b>${esc(a.hora||"")}</b>: ${esc(pr.procedimento||a.proc||"atendimento")}${pr.profissional?" com "+esc(pr.profissional):""}. Procedimento e profissional já preenchidos.`;
+      box.dataset.agendaId=a.id;
+    }else{
+      proc.insertBefore(new Option("— Escolha o procedimento —",""),proc.firstChild); proc.value="";
+      box.innerHTML="Escolha o procedimento feito hoje. Depois, use “📝 Usar modelo” para preencher o texto padrão.";
+    }
+    if(prof && !prof.value){ const u=usuario(); if(u.nome && [...prof.options].some(o=>o.value===u.nome)) prof.value=u.nome; }
+    if(grade) grade.insertAdjacentElement("beforebegin",box);
+    const lab=proc.closest("label");
+    if(lab && !el("evoBtnModelo")){ const b=document.createElement("button"); b.type="button"; b.id="evoBtnModelo"; b.className="btn-light evo-btn-modelo"; b.textContent="📝 Usar modelo deste procedimento"; b.onclick=window.usarModeloEvolucaoSistema; lab.appendChild(b); }
+  }
+
+  /* ===== 6 e 8. Histórico em cartões, com correção/adendo ===== */
+  function cartoes(){
+    const area=el("areaProntuario"); if(!area) return;
+    const h=[...area.querySelectorAll("h3")].find(x=>/Histórico de evolução/.test(x.innerText)); if(!h) return;
+    let n=h.nextElementSibling; while(n && !n.classList.contains("evo-historico")){ const prox=n.nextElementSibling; if(n.tagName!=="H3") n.remove(); else break; n=prox; }
+    const p=pac();
+    let lista=[]; try{ lista=get("evolucao").filter(x=>registroDoPacienteProntuarioSistema(x,p)); }catch(e){}
+    const adendos=lista.filter(x=>x.adendoDe); const principais=lista.filter(x=>!x.adendoDe);
+    principais.sort((a,b)=>String(b.data||"").localeCompare(String(a.data||""))||(Number(b.id)-Number(a.id)));
+    const campo=(t,v,cls)=>v&&String(v).trim()?`<div class="evo-campo ${cls||""}"><small>${t}</small><div>${esc(v)}</div></div>`:"";
+    const mats=m=>Array.isArray(m)&&m.length?`<div class="evo-campo"><small>Materiais</small><div>${m.map(x=>esc((x.qtd||"")+" "+(x.unidade||"")+" "+(x.nome||x.item||""))).join(" · ")}</div></div>`:"";
+    const html=principais.map(x=>{
+      const inter=String(x.intercorrencias||"").trim(); const temInter=inter && !/^sem intercorr/i.test(inter);
+      const ads=adendos.filter(a=>String(a.adendoDe)===String(x.id)).sort((a,b)=>Number(a.id)-Number(b.id));
+      return `<div class="evo-cartao${temInter?" com-inter":""}">
+        <div class="evo-topo"><b>${dataBR(x.data)} · ${esc(x.proc||"Atendimento")}</b><span>${x.profissional?"👩‍⚕️ "+esc(x.profissional):""}${x.dor&&x.dor!=="Sem dor"&&x.dor!=="Não se aplica"?" · dor: "+esc(x.dor):""}</span></div>
+        ${campo("Queixa / objetivo do dia",x.queixaDia)}${campo("Conduta / o que foi feito",x.conduta)}${campo("Orientações e retorno",x.orientacoes)}${campo("Intercorrências",inter,temInter?"alerta":"")}${mats(x.materiais)}
+        ${!x.conduta&&!x.orientacoes&&!x.queixaDia&&x.texto?campo("Registro",x.texto):""}
+        ${ads.map(a=>`<div class="evo-adendo"><small>✏️ Correção/adendo em ${dataBR(a.data)}${a.profissional?" por "+esc(a.profissional):""}</small><div>${esc(a.conduta||a.texto||"")}</div></div>`).join("")}
+        <button type="button" class="btn-light evo-btn-adendo" onclick="adendoEvolucaoSistema('${String(x.id).replace(/'/g,"")}')">+ Correção / adendo</button>
+      </div>`;
+    }).join("") || '<div class="prontuario-vazio">Nenhuma evolução clínica registrada.</div>';
+    let box=area.querySelector(".evo-historico");
+    if(!box){ box=document.createElement("div"); box.className="evo-historico"; h.insertAdjacentElement("afterend",box); }
+    box.innerHTML=`<p class="evo-dica">Para manter o prontuário válido, uma evolução salva não é apagada nem reescrita. Se precisar corrigir, use “+ Correção / adendo”: fica registrado com data e nome.</p>`+html;
+  }
+  window.adendoEvolucaoSistema=function(id){
+    let lista=get("evolucao"); const x=lista.find(e=>String(e.id)===String(id)); if(!x) return;
+    const t=prompt(`Correção / adendo da evolução de ${dataBR(x.data)} (${x.proc||""}).\n\nEscreva o que precisa ser corrigido ou acrescentado:`);
+    if(!t || !t.trim()) return;
+    const u=usuario();
+    const dados={id:Date.now(),paciente:x.paciente,pacienteId:x.pacienteId,pacienteOnlineId:x.pacienteOnlineId,data:hoje(),proc:`Correção/adendo — evolução de ${dataBR(x.data)} (${x.proc||"atendimento"})`,profissional:u.nome||"",queixaDia:"",conduta:t.trim(),orientacoes:"",intercorrencias:"",dor:"",materiais:[],adendoDe:x.id};
+    try{ dados.texto=textoEvolucaoProntuario(dados); }catch(e){ dados.texto=t.trim(); }
+    lista.push(dados); set("evolucao",lista);
+    try{ sincronizarEvolucaoRecenteOnlineSistema(dados).catch(()=>{}); }catch(e){}
+    cartoes();
+  };
+
+  /* ===== 2 e 7. Salvar: mensagem certa, agendamento atendido, retorno e receber ===== */
+  let ultimoSalvo=null;
+  const salvarBase=window.salvarEvolucaoProntuario;
+  if(typeof salvarBase==="function"){
+    window.salvarEvolucaoProntuario=function(){
+      const proc=el("prontEvoProc");
+      if(proc && !proc.value){ alert("Escolha o procedimento feito neste atendimento."); proc.focus(); return; }
+      const agId=document.querySelector("#areaProntuario .evo-aviso")?.dataset.agendaId||"";
+      const nome=nomePac();
+      const antes=(get("evolucao")||[]).length;
+      const alertaOriginal=window.alert; let msgFinal="";
+      window.alert=function(m){ if(/^Evolução salva no prontuário/.test(String(m))){ msgFinal="salvo"; return; } return alertaOriginal.apply(window,arguments); };
+      try{ salvarBase.apply(this,arguments); } finally { window.alert=alertaOriginal; }
+      const lista=get("evolucao")||[];
+      if(lista.length<=antes || !msgFinal) return;
+      const ev=lista[lista.length-1]; ultimoSalvo={ev,agId,nome};
+      if(agId){ try{ const ag=get("agenda"); const a=ag.find(x=>String(x.id)===String(agId)); if(a){ a.status="Atendido"; a.atendidoEm=new Date().toISOString(); set("agenda",ag); try{ sincronizarModuloAposSalvarSistema("agenda"); }catch(e){} } }catch(e){} }
+      const m=ev.materiais||[];
+      const txt=m.length?"Baixa no estoque: "+m.map(x=>(`${x.qtd} ${x.unidade||""} ${x.nome||x.item||""}`.replace(/\s+/g," ").trim())+(/faltou|não encontrado/.test(x.obs||"")?" (⚠️ "+String(x.obs).split("|").pop().trim()+")":"")).join(", ")+".":"Nenhum material foi baixado do estoque.";
+      try{ renderProntuarioProfissional(); }catch(e){}
+      painelPosSalvar(txt);
+    };
+    try{ salvarEvolucaoProntuario=window.salvarEvolucaoProntuario; }catch(e){}
+  }
+  function painelPosSalvar(txt){
+    const area=el("areaProntuario"); const grade=area&&area.querySelector(".prontuario-evolucao-grid"); if(!grade||!ultimoSalvo) return;
+    const ant=el("evoPosSalvar"); if(ant) ant.remove();
+    const d=document.createElement("div"); d.id="evoPosSalvar"; d.className="evo-pos";
+    d.innerHTML=`<b>✅ Evolução salva.</b> ${esc(txt)}${ultimoSalvo.agId?" O agendamento de hoje foi marcado como <b>Atendido</b>.":""}
+      <div class="evo-pos-botoes"><span>📅 Agendar retorno em:</span><button type="button" class="btn-light" onclick="agendarRetornoEvolucaoSistema(15)">15 dias</button><button type="button" class="btn-light" onclick="agendarRetornoEvolucaoSistema(30)">30 dias</button><button type="button" class="btn-light" onclick="agendarRetornoEvolucaoSistema(90)">90 dias</button>
+      <button type="button" class="btn-main" onclick="receberEvolucaoSistema()">💰 Receber este atendimento</button></div>`;
+    grade.insertAdjacentElement("beforebegin",d);
+    d.scrollIntoView({behavior:"smooth",block:"center"});
+  }
+  window.agendarRetornoEvolucaoSistema=function(dias){
+    const nome=(ultimoSalvo&&ultimoSalvo.nome)||nomePac(); if(!nome) return;
+    const d=new Date(); d.setDate(d.getDate()+dias); const iso=d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0");
+    const proc=ultimoSalvo&&ultimoSalvo.ev&&ultimoSalvo.ev.proc;
+    try{ abrirPacienteLocalizado(nome,"agenda"); }catch(e){}
+    setTimeout(()=>{
+      const dt=el("ageData"); if(dt){ dt.value=iso; dt.dispatchEvent(new Event("change",{bubbles:true})); }
+      const tp=el("ageTipo"); if(tp && [...tp.options].some(o=>/retorno/i.test(o.text))){ tp.value=[...tp.options].find(o=>/retorno/i.test(o.text)).value; tp.dispatchEvent(new Event("change",{bubbles:true})); }
+      const ob=el("ageObs"); if(ob && !ob.value) ob.value="Retorno"+(proc?" de "+proc:"");
+      try{ renderCalendarioAgenda(); renderHorariosSeguro(); }catch(e){}
+      dt && dt.scrollIntoView({behavior:"smooth",block:"center"});
+    },350);
+  };
+  window.receberEvolucaoSistema=function(){
+    if(ultimoSalvo && ultimoSalvo.agId && typeof receberAtendimentoAgendaSistema==="function"){ receberAtendimentoAgendaSistema(ultimoSalvo.agId); return; }
+    try{ prontuarioAbaAtual="financeiro"; renderProntuarioProfissional(); setTimeout(()=>{ try{ rolarParaElementoPacienteCentral("#cobrancaProntuarioCard"); const c=el("cobProcNome"); if(c && ultimoSalvo) c.value=ultimoSalvo.ev.proc||""; }catch(e){} },120); }catch(e){}
+  };
+
+  /* ===== Liga tudo ===== */
+  const renderBase=window.renderProntuarioProfissional;
+  if(typeof renderBase==="function"){
+    window.renderProntuarioProfissional=function(){ const r=renderBase.apply(this,arguments); try{ if(typeof prontuarioAbaAtual!=="undefined" && prontuarioAbaAtual==="evolucao"){ prepararFormulario(); cartoes(); } }catch(e){ console.warn("Evolução:",e); } return r; };
+    try{ renderProntuarioProfissional=window.renderProntuarioProfissional; }catch(e){}
+  }
+})();
+</script>
+<style>
+/* v21 - Estoque */
+.est-frasco{display:flex;flex-direction:column;font-size:12px;font-weight:bold;color:var(--muted)}
+.est-frasco small{font-weight:normal;margin-top:-6px}
+.est-compra-lote{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.est-compra-lote label{display:flex;flex-direction:column;font-size:12px;font-weight:bold;color:var(--muted)}
+.est-msg{margin-top:10px;font-size:14px;border-radius:12px}
+.est-msg.ok{padding:10px 12px;background:#e9f7ef;color:#24553a;border:1px solid #bfe3cc}
+.est-alertas{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:12px 0}
+@media(max-width:700px){.est-alertas{grid-template-columns:1fr}}
+.est-alerta{padding:12px 14px;border-radius:16px;border:1px solid var(--line);background:#fff;display:flex;flex-direction:column;gap:4px;font-size:13px}
+.est-alerta b{font-size:15px}
+.est-alerta.repor{background:#fff3cd;border-color:#f0d98a;color:#6b5004}
+.est-alerta.venc{background:#fdecea;border-color:#f1b8b3;color:#7d2424}
+.est-alerta.ok{background:#f3fbf5;border-color:#cfe9d7;color:#287a45}
+.est-dica{font-size:13px;color:var(--muted);margin:4px 0 10px}
+.est-inv-barra{display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin:6px 0 12px}
+.est-inv-barra button{width:auto}.est-inv-barra small{color:var(--muted)}
+.est-classe{border:1px solid var(--line);border-radius:16px;background:#fffdfb;margin-bottom:10px;padding:4px 14px}
+.est-classe > summary{cursor:pointer;padding:10px 0;display:flex;justify-content:space-between;gap:10px;list-style:none}
+.est-classe > summary::-webkit-details-marker{display:none}
+.est-classe > summary b::before{content:"▸ ";color:var(--gold)}
+.est-classe[open] > summary b::before{content:"▾ "}
+.est-classe > summary span{color:var(--muted);font-size:13px}
+.est-classe > summary em{color:#9f2f2f;font-style:normal;font-weight:bold}
+.est-linhas{padding-bottom:10px}
+.est-linha{display:grid;grid-template-columns:2.6fr 1fr 1fr 1fr auto;gap:10px;align-items:center;padding:7px 0;border-top:1px dashed var(--line)}
+.est-linha.cab{font-size:11px;font-weight:bold;color:var(--muted);text-transform:uppercase;border-top:none}
+.est-linha small{display:block;color:var(--muted);font-size:12px}
+.est-linha input{margin:0;padding:8px;text-align:center}
+.est-linha input.salvo{border-color:#7fb08a;background:#e9f7ef}
+.est-linha button{padding:7px 12px;font-size:12px}
+.est-linha i{font-style:normal}
+@media(max-width:700px){.est-linha{grid-template-columns:1fr 1fr 1fr}.est-linha.cab{display:none}}
+.est-vazio{padding:16px;border:1px dashed var(--line);border-radius:14px;color:var(--muted)}
+</style>
+<script>
+/* v21 - Estoque: reconhecer tamanho, não bloquear evolução, compra com confirmação/lote/validade, alertas e lista por classe, inventário, toxina por frasco */
+(function(){
+  function el(id){ return document.getElementById(id); }
+  function esc(v){ return String(v==null?"":v).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/"/g,"&quot;"); }
+  function dataBR(iso){ const m=String(iso||"").match(/^(\d{4})-(\d{2})-(\d{2})/); return m?m[3]+"/"+m[2]+"/"+m[1]:(iso||""); }
+  function num(v){ let s=String(v==null?"":v).trim(); if(s.includes(",")) s=s.replace(/\./g,"").replace(",","."); const n=parseFloat(s); return isNaN(n)?0:n; }
+  function fmt(n){ return (Math.round(Number(n||0)*1000)/1000).toString().replace(".",","); }
+  function dinheiro(v){ try{ return money(v); }catch(e){ return "R$ "+Number(v||0).toFixed(2); } }
+  function normT(t){ try{ return normalizarNomeEstoqueBase(t); }catch(e){ return String(t||"").toLowerCase(); } }
+
+  /* Dados extras guardados por clínica (também no online): unidades por frasco e validade de cada compra */
+  function extras(){ try{ return get("estoqueExtras")||[]; }catch(e){ return []; } }
+  function extra(tipo,id){ return extras().find(x=>x.tipo===tipo && String(x.id)===String(id))||{}; }
+  function salvarExtra(tipo,id,dados){ const l=extras().filter(x=>!(x.tipo===tipo && String(x.id)===String(id))); l.push(Object.assign({tipo,id:String(id)},dados)); l.forEach(x=>delete x.clinicScope); salvarConfigClinicaSistema("estoqueExtras",l); }
+  function porFrasco(item){ return Number(extra("item",item&&item.id).unidadesPorFrasco||0); }
+
+  /* ===== 1. Reconhecer o tamanho certo no texto ===== */
+  function specs(nome){
+    const n=normT(nome).replace(/,/g,".");
+    const out=[];
+    let m; const rx1=/(\d+(?:\.\d+)?)\s*x\s*(\d+(?:\.\d+)?)/g; while((m=rx1.exec(n))) out.push(m[1]+"x"+m[2]);
+    const rx2=/(\d+(?:\.\d+)?)\s*(ml|mm|mg|cm|g|u)\b/g; while((m=rx2.exec(n))) out.push(m[1]+m[2]);
+    return [...new Set(out)];
+  }
+  function compacto(t){ return normT(t).replace(/,/g,".").replace(/\s+/g,""); }
+  function pontuacao(texto,item){ const sp=specs(item.nome); if(!sp.length) return 0; const c=compacto(texto); return sp.filter(s=>c.includes(s)).length; }
+  const contemBase=window.textoContemMaterialEstoque;
+  if(typeof contemBase==="function"){
+    window.textoContemMaterialEstoque=function(texto,item){
+      if(!contemBase.apply(this,arguments)) return false;
+      const sp=specs(item&&item.nome); if(!sp.length) return true;
+      return pontuacao(texto,item)>0;
+    };
+    try{ textoContemMaterialEstoque=window.textoContemMaterialEstoque; }catch(e){}
+  }
+  const coletarTxtBase=window.coletarMateriaisTextoEvolucaoProntuario;
+  if(typeof coletarTxtBase==="function"){
+    window.coletarMateriaisTextoEvolucaoProntuario=function(){
+      const r=coletarTxtBase.apply(this,arguments)||[];
+      const texto=el("materiaisTextoEvolucaoProntuario")?.value||"";
+      const base=n=>normT(n).replace(/[\d.,]+\s*(x\s*[\d.,]+)?\s*(ml|mm|mg|cm|g|u)?/g," ").replace(/\s+/g," ").trim();
+      const melhor={};
+      r.forEach(m=>{ const it=itemEstoqueProntuario(m.itemId)||{nome:m.nome}; const k=base(it.nome); const p=pontuacao(texto,it); if(!melhor[k]||p>melhor[k]) melhor[k]=p; });
+      return r.filter(m=>{ const it=itemEstoqueProntuario(m.itemId)||{nome:m.nome}; return pontuacao(texto,it)===melhor[base(it.nome)]; });
+    };
+    try{ coletarMateriaisTextoEvolucaoProntuario=window.coletarMateriaisTextoEvolucaoProntuario; }catch(e){}
+  }
+
+  /* ===== 1b. Falta de estoque não bloqueia mais a evolução ===== */
+  const baixarBase=window.baixarMateriaisEvolucaoProntuario;
+  if(typeof baixarBase==="function"){
+    window.baixarMateriaisEvolucaoProntuario=function(materiais,paciente,procedimento,data){
+      const r=baixarBase.apply(this,arguments);
+      if(r && r.ok) return r;
+      const faltas=[];
+      const estoque=get("estoque");
+      (materiais||[]).forEach(m=>{ const it=estoque.find(x=>String(x.id)===String(m.itemId)); const tem=it?Number(it.qtd||0):0; if(!it||tem<Number(m.qtd||0)) faltas.push(`${m.nome}: precisa ${fmt(m.qtd)}, tem ${fmt(tem)}`); });
+      if(!confirm("⚠️ Falta estoque:\n\n"+faltas.join("\n")+"\n\nO atendimento será salvo do mesmo jeito. Vou dar baixa só do que tem no estoque e anotar o que faltou.\n\nContinuar?")) return {ok:false,msg:"Salvamento cancelado. Nada foi baixado do estoque."};
+      const hist=get("estoqueHistorico");
+      (materiais||[]).forEach(m=>{
+        const it=estoque.find(x=>String(x.id)===String(m.itemId)); if(!it) { m.obs=[m.obs,"não encontrado no estoque"].filter(Boolean).join(" | "); return; }
+        const tirar=Math.min(Number(m.qtd||0),Math.max(0,Number(it.qtd||0)));
+        it.qtd=+(Number(it.qtd||0)-tirar).toFixed(3);
+        if(tirar<Number(m.qtd||0)) m.obs=[m.obs,`faltou ${fmt(Number(m.qtd)-tirar)} no estoque`].filter(Boolean).join(" | ");
+        if(tirar>0) hist.push({id:Date.now()+Math.random(),data,paciente,procedimento,itemId:m.itemId,item:m.nome,qtd:tirar,unidade:m.unidade,custo:Number(it.custo||0)*tirar,origem:"Evolução do prontuário",obs:m.obs||""});
+      });
+      set("estoque",estoque); set("estoqueHistorico",hist);
+      return {ok:true,parcial:true};
+    };
+    try{ baixarMateriaisEvolucaoProntuario=window.baixarMateriaisEvolucaoProntuario; }catch(e){}
+  }
+
+  /* ===== 6. Toxina por frasco e unidades (U) ===== */
+  const toxBase=window.baixarToxinaMapaBotox;
+  if(typeof toxBase==="function"){
+    window.baixarToxinaMapaBotox=function(totalUnidades,unidadesMl,mlUsado){
+      const itemId=el("botEstoqueItem")?.value||"";
+      let item=null; try{ item=itemId?itemEstoqueProntuario(itemId):get("estoque").find(estoqueEhToxinaBotox); }catch(e){}
+      const pf=porFrasco(item);
+      if(!item || !pf || !totalUnidades) return toxBase.apply(this,arguments);
+      const frascos=+(Number(totalUnidades)/pf).toFixed(3);
+      const mat={itemId:item.id,nome:item.nome||"Toxina botulínica",qtd:frascos,unidade:"frasco",custoTotal:Number(item.custo||0)*frascos,obs:`Mapa Botox: ${totalUnidades} U = ${fmt(frascos)} frasco de ${pf} U`};
+      return window.baixarMateriaisEvolucaoProntuario([mat],el("botPaciente")?.value||"","Toxina Botulínica / Botox",el("botData")?.value||hojeProntuarioPro());
+    };
+    try{ baixarToxinaMapaBotox=window.baixarToxinaMapaBotox; }catch(e){}
+  }
+  function campoFrasco(){
+    const nome=el("estNomePro"); if(!nome || el("estFrascoBox")) return;
+    const ref=el("estValidadePro"); const alvo=(ref&&ref.closest("label"))||ref; if(!alvo) return;
+    const box=document.createElement("label"); box.id="estFrascoBox"; box.className="est-frasco";
+    box.innerHTML='<span>Unidades (U) por frasco</span><input id="estFrascoU" inputmode="numeric" placeholder="Ex.: 100 (Botox) ou 300/500 (Dysport)"><small>Só para toxina. Com isso, o Mapa Botox dá baixa em frascos pela quantidade de U aplicadas.</small>';
+    alvo.insertAdjacentElement("afterend",box);
+    const ver=()=>{ box.style.display=/toxina|botul|botox|dysport|xeomin|prosigne|nabota|letybo|relatox|botulift/i.test(nome.value)?"":"none"; };
+    nome.addEventListener("input",ver); ver();
+  }
+  const salvarItemBase=window.salvarItemEstoquePro;
+  if(typeof salvarItemBase==="function"){
+    window.salvarItemEstoquePro=function(){
+      const nome=(el("estNomePro")?.value||"").trim(); const editId=window.estItemEditandoPro||""; const u=num(el("estFrascoU")?.value);
+      const r=salvarItemBase.apply(this,arguments);
+      try{
+        const it=editId?itemEstoqueProntuario(editId):get("estoque").filter(x=>(x.nome||"").toLowerCase()===nome.toLowerCase()).pop();
+        if(it && u>0){ salvarExtra("item",it.id,{unidadesPorFrasco:u}); if(!/frasco/i.test(it.un||"")){ const l=get("estoque"); const a=l.find(x=>String(x.id)===String(it.id)); if(a){ a.un="frasco"; set("estoque",l); } } }
+        const f=el("estFrascoU"); if(f) f.value="";
+        renderV21();
+      }catch(e){ console.warn(e); }
+      return r;
+    };
+    try{ salvarItemEstoquePro=window.salvarItemEstoquePro; }catch(e){}
+  }
+  const editarBase=window.editarItemEstoquePro;
+  if(typeof editarBase==="function"){
+    window.editarItemEstoquePro=function(id){ const r=editarBase.apply(this,arguments); try{ campoFrasco(); const f=el("estFrascoU"); if(f){ const v=porFrasco({id}); f.value=v||""; el("estNomePro")?.dispatchEvent(new Event("input")); } }catch(e){} return r; };
+    try{ editarItemEstoquePro=window.editarItemEstoquePro; }catch(e){}
+  }
+
+  /* ===== 2 e 3. Compra com confirmação, vírgula, lote e validade ===== */
+  function montarCompra(){
+    ["estCompraQtdPro","estCompraValorPro"].forEach(id=>{ const i=el(id); if(i && i.type==="number"){ i.type="text"; i.setAttribute("inputmode","decimal"); } });
+    const f=el("estCompraFornecedorPro"); const alvo=f&&(f.closest("label")||f);
+    if(alvo && !el("estCompraLotePro")){
+      const d=document.createElement("div"); d.className="est-compra-lote";
+      d.innerHTML='<label><span>Lote</span><input id="estCompraLotePro" placeholder="Lote da caixa/frasco"></label><label><span>Validade</span><input id="estCompraValidadePro" type="date"></label>';
+      alvo.insertAdjacentElement("afterend",d);
+    }
+    const b=document.querySelector('#estoque button[onclick="registrarCompraEstoquePro()"]');
+    if(b && !el("estCompraMsg")){ const m=document.createElement("div"); m.id="estCompraMsg"; m.className="est-msg"; b.insertAdjacentElement("afterend",m); }
+  }
+  const compraBase=window.registrarCompraEstoquePro;
+  if(typeof compraBase==="function"){
+    window.registrarCompraEstoquePro=function(){
+      montarCompra();
+      const q=el("estCompraQtdPro"), v=el("estCompraValorPro");
+      if(q) q.value=String(num(q.value)||""); if(v) v.value=v.value?String(num(v.value)):"";
+      const lote=(el("estCompraLotePro")?.value||"").trim(), val=el("estCompraValidadePro")?.value||"";
+      const itemId=el("estCompraItemPro")?.value||"";
+      const antes=get("comprasEstoque").length;
+      const r=compraBase.apply(this,arguments);
+      const compras=get("comprasEstoque");
+      if(compras.length>antes){
+        const c=compras[compras.length-1];
+        if(lote){ c.lote=lote; set("comprasEstoque",compras); }
+        if(val) salvarExtra("compra",c.id,{validade:val});
+        atualizarLotes(itemId);
+        const it=itemEstoqueProntuario(itemId)||{};
+        const msg=el("estCompraMsg");
+        if(msg){ msg.className="est-msg ok"; msg.innerHTML=`✅ Entrada salva: <b>+${fmt(c.qtd)} ${esc(c.unidade||"")}</b> de <b>${esc(c.item)}</b>${lote?" · lote "+esc(lote):""}${val?" · validade "+dataBR(val):""}. Agora tem <b>${fmt(it.qtd)}</b>. Custo médio: <b>${dinheiro(it.custo)}</b>.${Number(c.valor)>0?" Gasto de "+dinheiro(c.valor)+" lançado no Financeiro.":""}`; }
+        ["estCompraLotePro","estCompraValidadePro"].forEach(id=>{ const i=el(id); if(i) i.value=""; });
+        renderV21();
+      }
+      return r;
+    };
+    try{ registrarCompraEstoquePro=window.registrarCompraEstoquePro; }catch(e){}
+  }
+  /* Lote atual = o que vence primeiro entre os que ainda têm saldo (o mais antigo sai primeiro) */
+  function lotesDoItem(item){
+    const compras=get("comprasEstoque").filter(c=>String(c.itemId)===String(item.id)).map(c=>({lote:c.lote||"",validade:extra("compra",c.id).validade||c.validade||"",qtd:Number(c.qtd||0),data:c.data||""}));
+    let resta=Number(item.qtd||0);
+    const ordem=compras.slice().sort((a,b)=>String(b.data).localeCompare(String(a.data)));
+    ordem.forEach(c=>{ c.saldo=Math.max(0,Math.min(resta,c.qtd)); resta-=c.saldo; });
+    return compras.filter(c=>c.saldo>0).sort((a,b)=>String(a.validade||"9999").localeCompare(String(b.validade||"9999")));
+  }
+  function atualizarLotes(itemId){
+    const l=get("estoque"); let mudou=false;
+    l.forEach(it=>{ if(itemId && String(it.id)!==String(itemId)) return; const lt=lotesDoItem(it); if(!lt.length) return; const p=lt[0]; if((p.lote&&p.lote!==it.lote)||(p.validade&&p.validade!==it.validade)){ if(p.lote) it.lote=p.lote; if(p.validade) it.validade=p.validade; mudou=true; } });
+    if(mudou){ set("estoque",l); try{ sincronizarModuloAposSalvarSistema("estoque"); }catch(e){} }
+  }
+
+  /* ===== 4 e 5. Alertas, lista por classe e edição direto na lista / inventário ===== */
+  const abertas=new Set();
+  function situacao(it){ try{ return situacaoEstoquePro(it); }catch(e){ return {id:"ok",texto:"OK"}; } }
+  function quantidadeTexto(it){ const pf=porFrasco(it); const q=Number(it.qtd||0); return pf?`${fmt(q)} frasco(s) · ${fmt(Math.round(q*pf))} U`:`${fmt(q)} ${esc(it.un||"un")}`; }
+  function renderV21(){
+    const tela=el("estoque"); if(!tela) return;
+    const tabela=el("estTabelaPro"); const tbl=tabela&&tabela.closest("table");
+    let painel=el("estPainelV21");
+    if(!painel){
+      const ref=(tbl&&tbl.closest(".table-wrap, .estoque-tabela, div"))||tbl; if(!ref) return;
+      painel=document.createElement("div"); painel.id="estPainelV21"; ref.insertAdjacentElement("afterend",painel);
+    }
+    const busca=(el("estBuscaPro")?.value||"")+(el("estClasseFiltroPro")?.value||"")+(el("estStatusFiltroPro")?.value||"");
+    const wrapTabela=tbl;
+    if(wrapTabela) wrapTabela.style.display=busca?"":"none";
+    const info=el("estBuscaInfoPro"); if(info && !busca) info.innerText="Sem pesquisa: veja abaixo os alertas e todos os itens por classe. Para achar um item específico, digite acima.";
+    const dicaP=[...tela.querySelectorAll("p")].find(x=>/A lista só aparece depois da pesquisa/.test(x.innerText)); if(dicaP) dicaP.innerText="Digite para achar um item. Sem pesquisa, a lista completa aparece por classe logo abaixo.";
+    if(busca){ painel.innerHTML=""; return; }
+    const l=get("estoque");
+    if(!l.length){ painel.innerHTML='<div class="est-vazio">Nenhum item no estoque ainda. Clique em “Carregar lista base” para começar com os materiais mais comuns.</div>'; return; }
+    const repor=l.filter(x=>Number(x.min||0)>0 && Number(x.qtd||0)<=Number(x.min||0));
+    const venc=l.filter(x=>["vencendo","vencido"].includes(situacao(x).id));
+    const semMin=l.filter(x=>!Number(x.min||0)).length;
+    let html='<div class="est-alertas">';
+    html+=`<div class="est-alerta ${repor.length?"repor":"ok"}"><b>${repor.length?"🛒 "+repor.length+" para repor":"✅ Nada para repor"}</b>${repor.slice(0,8).map(x=>`<span>${esc(x.nome)}: ${quantidadeTexto(x)} (mín. ${fmt(x.min)})</span>`).join("")}</div>`;
+    html+=`<div class="est-alerta ${venc.length?"venc":"ok"}"><b>${venc.length?"⏰ "+venc.length+" vencendo ou vencido(s)":"✅ Nada vencendo em 60 dias"}</b>${venc.slice(0,8).map(x=>`<span>${esc(x.nome)}: ${x.validade?dataBR(x.validade):""}${x.lote?" · lote "+esc(x.lote):""}</span>`).join("")}</div>`;
+    html+='</div>';
+    if(semMin) html+=`<p class="est-dica">💡 ${semMin} item(ns) estão sem estoque mínimo. Preencha a coluna “Mínimo” abaixo para o sistema avisar quando precisar comprar.</p>`;
+    html+=`<div class="est-inv-barra"><button type="button" class="btn-light" onclick="estInventarioSistema()">📋 Conferir estoque (inventário)</button><small>Digite a quantidade contada direto na lista: salva sozinho ao sair do campo.</small></div>`;
+    const grupos={}; l.forEach(x=>{ let c="Outros"; try{ c=classeEstoqueClinica(x); }catch(e){} (grupos[c]=grupos[c]||[]).push(x); });
+    Object.keys(grupos).sort((a,b)=>a.localeCompare(b,"pt-BR")).forEach(c=>{
+      const itens=grupos[c].sort((a,b)=>String(a.nome).localeCompare(String(b.nome),"pt-BR"));
+      const al=itens.filter(x=>situacao(x).id!=="ok"&&!(situacao(x).id==="zerado"&&!Number(x.min||0))).length;
+      html+=`<details class="est-classe" data-classe="${esc(c)}" ${abertas.has(c)?"open":""}><summary><b>${esc(c)}</b><span>${itens.length} item(ns)${al?` · <em>${al} alerta(s)</em>`:""}</span></summary><div class="est-linhas"><div class="est-linha cab"><span>Item</span><span>Qtd.</span><span>Mínimo</span><span>Situação</span><span></span></div>`+
+        itens.map(x=>{ const s=situacao(x); const pf=porFrasco(x); return `<div class="est-linha"><span><b>${esc(x.nome)}</b><small>${esc(x.un||"un")}${pf?" · "+pf+" U/frasco":""}${x.lote?" · lote "+esc(x.lote):""}${x.validade?" · val. "+dataBR(x.validade):""}</small></span><span><input value="${fmt(x.qtd)}" inputmode="decimal" data-id="${x.id}" data-campo="qtd" onchange="estEditarCampoSistema(this)">${pf?`<small>${fmt(Math.round(Number(x.qtd||0)*pf))} U</small>`:""}</span><span><input value="${fmt(x.min||0)}" inputmode="decimal" data-id="${x.id}" data-campo="min" onchange="estEditarCampoSistema(this)"></span><span><i class="estoque-status ${s.id}">${esc(s.texto)}</i></span><span><button type="button" class="btn-light" onclick="editarItemEstoquePro(${Number(x.id)});document.getElementById('estNomePro')?.scrollIntoView({behavior:'smooth',block:'center'})">Editar</button></span></div>`; }).join("")+`</div></details>`;
+    });
+    painel.innerHTML=html;
+    painel.querySelectorAll("details.est-classe").forEach(d=>d.addEventListener("toggle",()=>{ const c=d.dataset.classe; if(d.open) abertas.add(c); else abertas.delete(c); }));
+  }
+  window.estEditarCampoSistema=function(inp){
+    const l=get("estoque"); const it=l.find(x=>String(x.id)===String(inp.dataset.id)); if(!it) return;
+    const campo=inp.dataset.campo; const novo=num(inp.value); const velho=Number(it[campo]||0);
+    if(novo===velho) return;
+    it[campo]=novo; set("estoque",l);
+    if(campo==="qtd"){ const h=get("estoqueHistorico"); h.push({id:Date.now()+Math.random(),data:hojeProntuarioPro(),paciente:"",procedimento:"Conferência de estoque",itemId:it.id,item:it.nome,qtd:+(velho-novo).toFixed(3),unidade:it.un||"",custo:0,origem:"Ajuste de inventário",obs:`Contagem: era ${fmt(velho)}, ficou ${fmt(novo)}`}); set("estoqueHistorico",h); }
+    try{ sincronizarModuloAposSalvarSistema("estoque"); }catch(e){}
+    inp.classList.add("salvo"); setTimeout(()=>inp.classList.remove("salvo"),900);
+    try{ renderEstoquePro(); }catch(e){}
+  };
+  window.estInventarioSistema=function(){
+    document.querySelectorAll("#estPainelV21 details.est-classe").forEach(d=>{ d.open=true; abertas.add(d.dataset.classe); });
+    const p=document.querySelector("#estPainelV21 .est-classe input"); if(p){ p.scrollIntoView({behavior:"smooth",block:"center"}); p.focus(); p.select(); }
+  };
+
+  const renderBase=window.renderEstoquePro;
+  if(typeof renderBase==="function"){
+    window.renderEstoquePro=function(){ const r=renderBase.apply(this,arguments); try{ montarCompra(); campoFrasco(); renderV21(); }catch(e){ console.warn("Estoque:",e); } return r; };
+    try{ renderEstoquePro=window.renderEstoquePro; }catch(e){}
+  }
+  const abrirBase=window.abrirTela;
+  if(typeof abrirBase==="function"){
+    window.abrirTela=function(id){ const r=abrirBase.apply(this,arguments); if(id==="estoque") setTimeout(()=>{ try{ atualizarLotes(); renderEstoquePro(); }catch(e){} },120); return r; };
+    try{ abrirTela=window.abrirTela; }catch(e){}
+  }
+})();
+</script>
+<style>
+/* v21 - Relatórios */
+.rel-v21{margin-top:12px}
+.rel-topo{display:flex;flex-direction:column;gap:8px;margin-bottom:12px}
+.rel-periodos{display:flex;flex-wrap:wrap;gap:8px}
+.rel-periodos button{padding:9px 14px;border-radius:999px;border:1px solid var(--line);background:#fff8f4;color:var(--text);font-size:13px}
+.rel-periodos button.ativo{background:linear-gradient(135deg,#d9a15f,#b8893b);color:#fff;border-color:transparent}
+.rel-datas{display:flex;gap:10px;flex-wrap:wrap}.rel-datas label{display:flex;flex-direction:column;font-size:12px;font-weight:bold;color:var(--muted)}
+.rel-intervalo{font-size:13px;color:var(--muted)}
+.rel-imprimir{width:auto;align-self:flex-start;padding:10px 16px}
+.rel-cards{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}
+@media(max-width:900px){.rel-cards{grid-template-columns:repeat(2,1fr)}}
+.rel-card{background:#fff;border:1px solid var(--line);border-radius:16px;padding:12px 14px;display:flex;flex-direction:column;gap:2px}
+.rel-card span{font-size:12px;color:var(--muted)}.rel-card b{font-size:22px;color:var(--text)}
+.rel-card.pos b{color:#287a45}.rel-card.neg b{color:#9f2f2f}
+.rel-var{font-size:12px;font-weight:bold}.rel-var.bom{color:#287a45}.rel-var.ruim{color:#9f2f2f}.rel-var.neutro{color:var(--muted)}
+.rel-exp{display:block;font-size:12px;color:var(--muted);font-weight:normal}
+.rel-nota{font-size:13px;color:var(--muted);margin:8px 0}
+.rel-grade{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:12px}
+@media(max-width:900px){.rel-grade{grid-template-columns:1fr}}
+.rel-bloco{background:#fff;border:1px solid var(--line);border-radius:18px;padding:14px 16px}
+.rel-bloco h3{margin:0 0 10px;font-size:16px;color:var(--text)}.rel-bloco h3 small{font-weight:normal;color:var(--muted);font-size:12px}
+.rel-largo{grid-column:1/-1}
+.rel-grafico{width:100%;max-height:240px}
+.rel-barra{display:grid;grid-template-columns:minmax(90px,1.3fr) 2fr auto;gap:8px;align-items:center;padding:4px 0;font-size:13px}
+.rel-barra span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rel-barra i{display:block;height:10px;border-radius:99px;background:#d9a15f}
+.rel-barra b{font-size:12px;white-space:nowrap}
+.rel-sub{font-size:12px;font-weight:bold;color:var(--gold);margin:8px 0 2px}
+.rel-vazio{color:var(--muted);font-size:13px;padding:6px 0}
+.rel-mini{display:flex;flex-wrap:wrap;gap:8px 16px;font-size:13px;margin-bottom:8px}
+.rel-volta{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:8px 0;border-top:1px dashed var(--line)}
+.rel-volta small{display:block;color:var(--muted);font-size:12px}
+.rel-volta a{text-decoration:none;padding:8px 12px;border-radius:12px;font-size:13px;font-weight:bold;white-space:nowrap}
+.rel-detalhe{margin-top:12px;border:1px dashed var(--line);border-radius:14px;padding:8px 14px}
+.rel-detalhe summary{cursor:pointer;font-size:13px;font-weight:bold;color:var(--muted)}
+</style>
+<script>
+/* v21 - Relatórios de gestão: período, indicadores, gráfico, rankings, origem, reativação, agenda, impressão */
+(function(){
+  function el(id){ return document.getElementById(id); }
+  function esc(v){ return String(v==null?"":v).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;"); }
+  function R(v){ try{ return money(v); }catch(e){ return "R$ "+Number(v||0).toFixed(2).replace(".",","); } }
+  function dataBR(iso){ const m=String(iso||"").match(/^(\d{4})-(\d{2})-(\d{2})/); return m?m[3]+"/"+m[2]+"/"+m[1]:(iso||""); }
+  function iso(d){ return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0"); }
+  function norm(v){ return String(v||"").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/\s+/g," ").trim(); }
+  function G(k){ try{ return get(k)||[]; }catch(e){ return []; } }
+  const MESES=["jan","fev","mar","abr","mai","jun","jul","ago","set","out","nov","dez"];
+
+  let periodo="mes", de="", ate="";
+  function intervalo(){
+    const h=new Date(); h.setHours(0,0,0,0);
+    let a,b;
+    if(periodo==="mes"){ a=new Date(h.getFullYear(),h.getMonth(),1); b=new Date(h.getFullYear(),h.getMonth()+1,0); }
+    else if(periodo==="passado"){ a=new Date(h.getFullYear(),h.getMonth()-1,1); b=new Date(h.getFullYear(),h.getMonth(),0); }
+    else if(periodo==="3m"){ a=new Date(h.getFullYear(),h.getMonth()-2,1); b=new Date(h.getFullYear(),h.getMonth()+1,0); }
+    else if(periodo==="ano"){ a=new Date(h.getFullYear(),0,1); b=new Date(h.getFullYear(),11,31); }
+    else { a=de?new Date(de+"T00:00:00"):new Date(h.getFullYear(),h.getMonth(),1); b=ate?new Date(ate+"T00:00:00"):h; }
+    const dias=Math.round((b-a)/86400000)+1;
+    const pa=new Date(a); pa.setDate(pa.getDate()-dias); const pb=new Date(a); pb.setDate(pb.getDate()-1);
+    if(periodo==="mes"||periodo==="passado"){ pa.setTime(new Date(a.getFullYear(),a.getMonth()-1,1).getTime()); pb.setTime(new Date(a.getFullYear(),a.getMonth(),0).getTime()); }
+    return {a:iso(a),b:iso(b),pa:iso(pa),pb:iso(pb)};
+  }
+  function dentro(d,a,b){ d=String(d||"").slice(0,10); return d && d>=a && d<=b; }
+  function realizado(x){ try{ return statusFinanceiroRealizadoSistema(x); }catch(e){ return !/aberto|pendente|cancel/i.test(x.status||""); } }
+  function fin(a,b){
+    const l=G("financeiroPro").filter(x=>dentro(x.data,a,b) && realizado(x));
+    const ent=l.filter(x=>(x.tipo||"entrada")==="entrada"), sai=l.filter(x=>x.tipo==="saida");
+    const fat=ent.reduce((s,x)=>s+Number(x.valor||0),0);
+    const taxas=ent.reduce((s,x)=>s+Number(x.taxaValor||0),0);
+    const liq=ent.reduce((s,x)=>s+Number(x.liquido!=null&&x.liquido!==""?x.liquido:Number(x.valor||0)-Number(x.taxaValor||0)),0);
+    const desp=sai.reduce((s,x)=>s+Number(x.valor||0),0);
+    const pend=G("financeiroPro").filter(x=>dentro(x.data,a,b) && !realizado(x) && (x.tipo||"entrada")==="entrada" && !/cancel|estorn/i.test(x.status||"")).reduce((s,x)=>s+Number(x.valor||0),0);
+    return {ent,sai,fat,taxas,liq,desp,lucro:liq-desp,ticket:ent.length?fat/ent.length:0,pend};
+  }
+  /* Primeira e última vez que cada paciente apareceu (agenda, evolução ou pagamento) */
+  function atividade(){
+    const m={};
+    const marca=(nome,d)=>{ const n=norm(nome); d=String(d||"").slice(0,10); if(!n||!d) return; const x=m[n]||(m[n]={primeira:d,ultima:d}); if(d<x.primeira) x.primeira=d; if(d>x.ultima) x.ultima=d; };
+    const hoje=iso(new Date());
+    G("agenda").forEach(x=>{ if(!x.bloqueio && String(x.data||"")<=hoje) marca(x.paciente,x.data); });
+    G("evolucao").forEach(x=>marca(x.paciente,x.data));
+    G("financeiroPro").forEach(x=>{ if((x.tipo||"entrada")==="entrada") marca(x.paciente,x.data); });
+    G("anamnese").forEach(x=>marca(x.paciente,x.data));
+    return m;
+  }
+  function pacientesPeriodo(a,b){
+    const at=atividade(); let novos=0, voltaram=0, ativos=0;
+    const hoje=iso(new Date()); const ateHoje=b<hoje?b:hoje;
+    const nomes=new Set();
+    G("agenda").forEach(x=>{ if(!x.bloqueio && dentro(x.data,a,ateHoje)) nomes.add(norm(x.paciente)); });
+    G("evolucao").forEach(x=>{ if(dentro(x.data,a,b)) nomes.add(norm(x.paciente)); });
+    G("financeiroPro").forEach(x=>{ if((x.tipo||"entrada")==="entrada" && dentro(x.data,a,b) && x.paciente) nomes.add(norm(x.paciente)); });
+    nomes.forEach(n=>{ if(!n) return; ativos++; const x=at[n]; if(x && x.primeira>=a) novos++; else voltaram++; });
+    return {ativos,novos,voltaram};
+  }
+  function seta(atual,ant,inverso){
+    if(!ant && !atual) return '<small class="rel-var neutro">—</small>';
+    if(!ant) return '<small class="rel-var bom">novo</small>';
+    const p=Math.round((atual-ant)/Math.abs(ant)*100); if(p===0) return '<small class="rel-var neutro">= igual</small>';
+    const bom=inverso?p<0:p>0;
+    return `<small class="rel-var ${bom?"bom":"ruim"}">${p>0?"▲":"▼"} ${Math.abs(p)}% vs. período anterior</small>`;
+  }
+  function card(t,v,extra,cls){ return `<div class="rel-card ${cls||""}"><span>${t}</span><b>${v}</b>${extra||""}</div>`; }
+
+  function grafico(){
+    const h=new Date(); const meses=[];
+    for(let i=5;i>=0;i--){ const d=new Date(h.getFullYear(),h.getMonth()-i,1); const a=iso(d), b=iso(new Date(d.getFullYear(),d.getMonth()+1,0)); const f=fin(a,b); meses.push({r:MESES[d.getMonth()]+"/"+String(d.getFullYear()).slice(2),fat:f.fat,lucro:f.lucro}); }
+    const max=Math.max(1,...meses.map(m=>Math.max(m.fat,Math.abs(m.lucro))));
+    const W=640,H=220,pad=30,bw=(W-pad*2)/meses.length;
+    let svg=`<svg viewBox="0 0 ${W} ${H+40}" class="rel-grafico" role="img" aria-label="Faturamento e lucro dos últimos 6 meses"><line x1="${pad}" y1="${H}" x2="${W-pad}" y2="${H}" stroke="#e6d3c6"/>`;
+    meses.forEach((m,i)=>{
+      const x=pad+i*bw+bw*0.15, w=bw*0.32;
+      const hf=m.fat/max*(H-30), hl=Math.max(0,m.lucro)/max*(H-30);
+      svg+=`<rect x="${x}" y="${H-hf}" width="${w}" height="${hf}" rx="4" fill="#d9a15f"><title>Faturamento ${R(m.fat)}</title></rect>`;
+      svg+=`<rect x="${x+w+4}" y="${H-hl}" width="${w}" height="${hl}" rx="4" fill="${m.lucro<0?"#c0504d":"#7fb08a"}"><title>Lucro ${R(m.lucro)}</title></rect>`;
+      if(m.lucro<0) svg+=`<text x="${x+w+4+w/2}" y="${H-6}" font-size="10" text-anchor="middle" fill="#9f2f2f">−</text>`;
+      svg+=`<text x="${pad+i*bw+bw/2}" y="${H+18}" font-size="12" text-anchor="middle" fill="#7a635b">${m.r}</text>`;
+      if(m.fat) svg+=`<text x="${x+w/2}" y="${H-hf-4}" font-size="9" text-anchor="middle" fill="#7a635b">${Math.round(m.fat/100)/10}k</text>`;
+    });
+    svg+=`<rect x="${pad}" y="${H+28}" width="10" height="10" fill="#d9a15f"/><text x="${pad+14}" y="${H+37}" font-size="11" fill="#4a332c">Faturamento</text><rect x="${pad+100}" y="${H+28}" width="10" height="10" fill="#7fb08a"/><text x="${pad+114}" y="${H+37}" font-size="11" fill="#4a332c">Lucro</text></svg>`;
+    return svg;
+  }
+  function ranking(lista,chave,valor){ const m={}; lista.forEach(x=>{ const k=chave(x); if(!k) return; const o=m[k]||(m[k]={n:0,v:0}); o.n++; o.v+=valor(x); }); return Object.entries(m).sort((a,b)=>b[1].v-a[1].v||b[1].n-a[1].n); }
+  function barrinhas(itens,fmtV){
+    if(!itens.length) return '<div class="rel-vazio">Sem dados neste período.</div>';
+    const max=Math.max(...itens.map(x=>x[1].v||x[1].n),1);
+    return itens.slice(0,8).map(([k,o])=>`<div class="rel-barra"><span>${esc(k)}</span><i style="width:${Math.max(4,(o.v||o.n)/max*100)}%"></i><b>${fmtV(o)}</b></div>`).join("");
+  }
+
+  function painel(){
+    const iv=intervalo(); const f=fin(iv.a,iv.b), fa=fin(iv.pa,iv.pb);
+    const pp=pacientesPeriodo(iv.a,iv.b), ppa=pacientesPeriodo(iv.pa,iv.pb);
+    const hoje=iso(new Date());
+    const ag=G("agenda").filter(x=>!x.bloqueio && dentro(x.data,iv.a,iv.b));
+    const agPass=ag.filter(x=>x.data<=hoje); const atend=agPass.filter(x=>/atendido/i.test(x.status||"")).length;
+    const evo=G("evolucao").filter(x=>dentro(x.data,iv.a,iv.b) && !x.adendoDe && !/^Correção\/adendo/.test(x.proc||""));
+    const sel=(id,t)=>`<button type="button" class="${periodo===id?"ativo":""}" onclick="relPeriodoSistema('${id}')">${t}</button>`;
+    let h=`<div class="rel-topo"><div class="rel-periodos">${sel("mes","Este mês")}${sel("passado","Mês passado")}${sel("3m","Últimos 3 meses")}${sel("ano","Este ano")}${sel("custom","Escolher datas")}</div>
+      ${periodo==="custom"?`<div class="rel-datas"><label>De<input type="date" id="relDe" value="${de||iv.a}" onchange="relDatasSistema()"></label><label>Até<input type="date" id="relAte" value="${ate||iv.b}" onchange="relDatasSistema()"></label></div>`:""}
+      <div class="rel-intervalo">Período: <b>${dataBR(iv.a)} a ${dataBR(iv.b)}</b> · comparado com ${dataBR(iv.pa)} a ${dataBR(iv.pb)}</div>
+      <button type="button" class="btn-main rel-imprimir" onclick="relImprimirSistema()">🖨️ Imprimir / PDF do período</button></div>`;
+    h+=`<div class="rel-cards">${card("Faturamento",R(f.fat),seta(f.fat,fa.fat))}${card("Despesas",R(f.desp),seta(f.desp,fa.desp,true))}${card("Lucro",R(f.lucro),seta(f.lucro,fa.lucro),f.lucro<0?"neg":"pos")}${card("Ticket médio",R(f.ticket),seta(f.ticket,fa.ticket)+'<small class="rel-exp">quanto cada pagamento deixa, em média</small>')}
+      ${(()=>{ const at1=Math.max(evo.length,f.ent.length), at0=Math.max(G("evolucao").filter(x=>dentro(x.data,iv.pa,iv.pb)&&!x.adendoDe).length,fa.ent.length); return card("Atendimentos",String(at1),seta(at1,at0)); })()}${card("Pacientes atendidas",String(pp.ativos),seta(pp.ativos,ppa.ativos))}${card("Pacientes novas",String(pp.novos),seta(pp.novos,ppa.novos))}${card("Voltaram",String(pp.voltaram),'<small class="rel-exp">já tinham vindo antes</small>')}</div>`;
+    if(f.taxas||f.pend) h+=`<p class="rel-nota">${f.taxas?"Taxas de maquininha no período: <b>"+R(f.taxas)+"</b> (já descontadas do lucro). ":""}${f.pend?"A receber (em aberto): <b>"+R(f.pend)+"</b>.":""}</p>`;
+    h+=`<div class="rel-grade"><section class="rel-bloco rel-largo"><h3>📈 Faturamento e lucro — últimos 6 meses</h3>${grafico()}</section>`;
+    const procs=ranking(f.ent,x=>x.descricao||x.categoria,x=>Number(x.valor||0));
+    h+=`<section class="rel-bloco"><h3>💎 Procedimentos que mais faturaram</h3>${barrinhas(procs,o=>R(o.v)+" · "+o.n+"x")}</section>`;
+    const evProc=ranking(evo,x=>x.proc,()=>0).sort((a,b)=>b[1].n-a[1].n);
+    h+=`<section class="rel-bloco"><h3>🔁 Procedimentos mais feitos</h3>${barrinhas(evProc.map(([k,o])=>[k,{n:o.n,v:o.n}]),o=>o.n+" atendimento(s)")}</section>`;
+    const profs=ranking(f.ent.filter(x=>x.profissional),x=>x.profissional,x=>Number(x.valor||0));
+    const profsEvo=ranking(evo.filter(x=>x.profissional),x=>x.profissional,()=>0);
+    h+=`<section class="rel-bloco"><h3>👩‍⚕️ Por profissional</h3>${profs.length?barrinhas(profs,o=>R(o.v)+" · "+o.n+"x"):barrinhas(profsEvo.map(([k,o])=>[k,{n:o.n,v:o.n}]),o=>o.n+" atendimento(s)")}</section>`;
+    const pacs=G("pacientes").filter(x=>{ try{ return pacienteAtivoSistema(x); }catch(e){ return true; } });
+    const at=atividade();
+    const novasNomes=new Set(Object.entries(at).filter(([n,x])=>x.primeira>=iv.a && x.primeira<=iv.b).map(([n])=>n));
+    const origemTodas=ranking(pacs,x=>(x.indicacao||"").trim()||"Não informado",()=>0).sort((a,b)=>b[1].n-a[1].n);
+    const origemNovas=ranking(pacs.filter(x=>novasNomes.has(norm(x.nome))),x=>(x.indicacao||"").trim()||"Não informado",()=>0).sort((a,b)=>b[1].n-a[1].n);
+    h+=`<section class="rel-bloco"><h3>📣 De onde vêm as pacientes</h3><small class="rel-exp">Do campo “Como conheceu a clínica” do cadastro.</small>${origemNovas.length?`<div class="rel-sub">Novas no período</div>${barrinhas(origemNovas.map(([k,o])=>[k,{n:o.n,v:o.n}]),o=>o.n)}`:""}<div class="rel-sub">Todas as pacientes</div>${barrinhas(origemTodas.map(([k,o])=>[k,{n:o.n,v:o.n}]),o=>o.n+" ("+Math.round(o.n/Math.max(1,pacs.length)*100)+"%)")}</section>`;
+    const dias=["Dom","Seg","Ter","Qua","Qui","Sex","Sáb"]; const pd=[0,0,0,0,0,0,0]; const ph={};
+    ag.forEach(x=>{ const d=new Date(String(x.data)+"T12:00:00").getDay(); if(!isNaN(d)) pd[d]++; const hh=String(x.hora||"").slice(0,2); if(hh) ph[hh]=(ph[hh]||0)+1; });
+    const topH=Object.entries(ph).sort((a,b)=>b[1]-a[1]).slice(0,3).map(([k,v])=>k+"h ("+v+")").join(", ");
+    h+=`<section class="rel-bloco"><h3>📅 Agenda do período</h3><div class="rel-mini"><span><b>${ag.length}</b> agendamento(s)</span><span><b>${atend}</b> marcados como atendidos</span>${agPass.length-atend>0?`<span><b>${agPass.length-atend}</b> já passaram sem marcar atendido</span>`:""}</div>${barrinhas(dias.map((d,i)=>[d,{n:pd[i],v:pd[i]}]).filter(x=>x[1].n),o=>o.n)}${topH?`<p class="rel-exp">Horários mais cheios: ${topH}</p>`:""}</section>`;
+    const lim=new Date(); lim.setDate(lim.getDate()-90); const limIso=iso(lim);
+    const sumidas=pacs.map(p=>({p,u:(at[norm(p.nome)]||{}).ultima||""})).filter(x=>x.u && x.u<limIso).sort((a,b)=>b.u.localeCompare(a.u));
+    let conf={}; try{ conf=configSistema()||{}; }catch(e){}
+    h+=`<section class="rel-bloco rel-largo"><h3>💬 Pacientes para chamar de volta <small>(sem atendimento há mais de 90 dias)</small></h3>${sumidas.length?sumidas.slice(0,30).map(x=>{ const w=String(x.p.whats||x.p.tel||"").replace(/\D/g,""); const dias=Math.round((Date.now()-new Date(x.u+"T12:00:00"))/86400000); const msg=encodeURIComponent(`Olá, ${String(x.p.nome||"").split(" ")[0]}! Tudo bem? Aqui é da ${conf.clinica||"clínica"} 💛 Sentimos sua falta! Que tal agendar um horário para cuidar de você? Temos horários disponíveis esta semana.`);
+      return `<div class="rel-volta"><span><b>${esc(x.p.nome)}</b><small>último atendimento ${dataBR(x.u)} · há ${dias} dias</small></span>${w?`<a class="btn-light" target="_blank" rel="noopener" href="https://wa.me/55${w}?text=${msg}">💬 Chamar no WhatsApp</a>`:'<small>sem telefone</small>'}</div>`; }).join("")+(sumidas.length>30?`<div class="rel-exp">E mais ${sumidas.length-30}.</div>`:""):'<div class="rel-vazio">Nenhuma paciente sumida há mais de 90 dias. 👏</div>'}</section></div>`;
+    h+=`<details class="rel-detalhe"><summary>Totais gerais do sistema (desde o começo)</summary><div class="rel-mini"><span><b>${pacs.length}</b> pacientes</span><span><b>${G("anamnese").length}</b> anamneses</span><span><b>${G("evolucao").length}</b> evoluções</span><span><b>${G("autorizacoes").length}</b> termos</span><span><b>${G("fotos").length}</b> fotos</span><span><b>${G("agenda").filter(x=>!x.bloqueio).length}</b> agendamentos</span></div></details>`;
+    return h;
+  }
+  function render(){ const a=el("relatorio"); if(!a) return; a.innerHTML=`<div class="rel-v21">${painel()}</div>`; }
+  window.relPeriodoSistema=function(p){ periodo=p; render(); };
+  window.relDatasSistema=function(){ de=el("relDe")?.value||""; ate=el("relAte")?.value||""; render(); };
+  window.gerarRelatorio=function(){ render(); };
+  try{ gerarRelatorio=window.gerarRelatorio; }catch(e){}
+
+  window.relImprimirSistema=function(){
+    const w=window.open("","_blank"); if(!w){ alert("O navegador bloqueou a janela. Libere pop-ups para imprimir."); return; }
+    let conf={}; try{ conf=configSistema()||{}; }catch(e){}
+    const tema=window.temaClinicaSistema?window.temaClinicaSistema():{};
+    const css=[...document.querySelectorAll("style")].map(s=>s.textContent).filter(t=>/\.rel-v21|\.rel-card/.test(t)).join("\n");
+    const iv=intervalo();
+    w.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>Relatório ${esc(conf.clinica||"")} ${dataBR(iv.a)} a ${dataBR(iv.b)}</title><style>:root{--line:#efd6ca;--muted:#7a635b;--text:#4a332c;--gold:#b8893b}body{font-family:Arial,sans-serif;color:#4a332c;padding:20px}${css}.rel-periodos,.rel-imprimir,.rel-datas,.rel-volta a{display:none!important}.rel-detalhe{display:none}@media print{.rel-bloco{break-inside:avoid}}</style></head><body>
+      <div style="display:flex;align-items:center;gap:14px;border-bottom:2px solid #ddd;padding-bottom:10px;margin-bottom:12px">${tema.logo?`<img src="${tema.logo}" style="width:60px;height:60px;object-fit:contain">`:""}<div><div style="font-size:20px;font-weight:bold">${esc(conf.clinica||"Relatório da clínica")}</div><div style="font-size:13px;color:#666">Relatório de gestão · ${dataBR(iv.a)} a ${dataBR(iv.b)} · emitido em ${new Date().toLocaleString("pt-BR")}</div></div></div>
+      <div class="rel-v21">${painel()}</div><script>setTimeout(()=>window.print(),400)<\/script></body></html>`);
+    w.document.close();
+  };
+  const impBase=window.imprimirRelatorioSistema;
+  window.imprimirRelatorioSistema=function(){ if(el("relPaciente")?.value && typeof impBase==="function") return impBase.apply(this,arguments); return window.relImprimirSistema(); };
+  try{ imprimirRelatorioSistema=window.imprimirRelatorioSistema; }catch(e){}
+
+  const abrirBase=window.abrirTela;
+  if(typeof abrirBase==="function"){
+    window.abrirTela=function(id){ const r=abrirBase.apply(this,arguments); if(id==="relatorios") setTimeout(()=>{ try{ render(); const b=document.querySelector('#relatorios button[onclick="gerarRelatorio()"]'); if(b) b.innerText="🔄 Atualizar"; }catch(e){ console.warn("Relatórios:",e); } },80); return r; };
+    try{ abrirTela=window.abrirTela; }catch(e){}
+  }
 })();
 </script>
 </body>

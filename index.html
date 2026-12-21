@@ -18263,12 +18263,22 @@ document.addEventListener("DOMContentLoaded",function(){
     if(window.__baixandoAutoSistema) return;
     window.__baixandoAutoSistema=true;
     try{
-      const o=configOnlineSistema();
-      if(!o || !o.ativo || !o.clinicId) return;
-      try{ preencherConfigOnlineSistema(); }catch(e){}
+      let o=configOnlineSistema();
+      if(!o) return;
       const db=clienteSupabaseSistema(); if(!db) return;
       const s=await db.auth.getSession();
       if(!s || !s.data || !s.data.session) return;
+      /* Já existe login online salvo neste aparelho: liga o online sozinho (antes era preciso ligar na mão e baixar) */
+      if(!o.ativo || !o.clinicId){
+        let cid=o.clinicId||"";
+        if(!cid){ try{ cid=clinicaPadraoAdminSistema(); }catch(e){} }
+        if(!cid){ try{ const pr=await db.from("profiles").select("clinic_id").eq("id",s.data.session.user.id).maybeSingle(); cid=(pr&&pr.data&&pr.data.clinic_id)||""; }catch(e){} }
+        if(!cid) return;
+        const conf=configSistemaSeguro(); conf.online=conf.online||{}; conf.online.ativo=true; conf.online.clinicId=cid; salvarConfigSistemaSeguro(conf);
+        o=configOnlineSistema();
+        if(!o || !o.ativo || !o.clinicId) return;
+      }
+      try{ preencherConfigOnlineSistema(); }catch(e){}
       await baixarTudoBasicoOnlineSistema();
       try{ preencherConfigOnlineSistema(); }catch(e){}
     }catch(e){ console.warn("Baixa automática do online:",e); }
@@ -18278,7 +18288,7 @@ document.addEventListener("DOMContentLoaded",function(){
   const entrarBaseAuto=window.entrarSistema;
   window.entrarSistema=async function(){
     const r=await entrarBaseAuto.apply(this,arguments);
-    try{ if(usuarioAtualSistema()) await sincronizarAoEntrarSistema(); }catch(e){}
+    try{ if(usuarioAtualSistema()) await window.sincronizarAoEntrarSistema(); }catch(e){}
     return r;
   };
   try{ entrarSistema=window.entrarSistema; }catch(e){}
@@ -18287,7 +18297,7 @@ document.addEventListener("DOMContentLoaded",function(){
       try{
         const logado=sessionStorage.getItem("gepV2_usuarioLogado");
         const app=document.getElementById("app");
-        if(logado && app && app.classList.contains("active")) sincronizarAoEntrarSistema();
+        if(logado && app && app.classList.contains("active")) window.sincronizarAoEntrarSistema();
       }catch(e){}
     },3500);
   }

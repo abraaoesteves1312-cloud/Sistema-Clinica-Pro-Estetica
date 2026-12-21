@@ -21109,7 +21109,7 @@ document.addEventListener("DOMContentLoaded",function(){
 <script>
 /* v25: proteção contra dois aparelhos marcarem o mesmo horário + versão no menu */
 (function(){
-  var VERSAO_TELA="v26";
+  var VERSAO_TELA="v27";
   var DATA_VERSAO="21/12/2026";
 
   /* ---------- Versão no menu ---------- */
@@ -21412,7 +21412,7 @@ document.addEventListener("DOMContentLoaded",function(){
     var m=el("ajudaTelaModal");
     if(!m){ m=document.createElement("div"); m.id="ajudaTelaModal"; m.className="ajuda-modal"; document.body.appendChild(m);
       m.addEventListener("click",function(ev){ if(ev.target===m) fecharAjudaTelaSistema(); }); }
-    m.innerHTML='<div class="ajuda-card"><h3>❓ Como usar: '+esc(a.t)+'</h3><ol>'+a.p.map(function(x){ return "<li>"+x+"</li>"; }).join("")+'</ol><button type="button" class="btn-main" onclick="fecharAjudaTelaSistema()">Entendi</button><div class="ajuda-suporte">Ainda com dúvida? '+botaoSuporte("Tenho uma dúvida na tela "+a.t+".","btn-light")+'</div></div>';
+    m.innerHTML='<div class="ajuda-card"><h3>❓ Como usar: '+esc(a.t)+'</h3><ol>'+a.p.map(function(x){ return "<li>"+x+"</li>"; }).join("")+'</ol><button type="button" class="btn-main" onclick="fecharAjudaTelaSistema()">Entendi</button>'+(ehSuporte()?'':'<div class="ajuda-suporte">Ainda com dúvida? '+botaoSuporte("Tenho uma dúvida na tela "+a.t+".","btn-light")+'</div>')+'</div>';
     m.style.display="flex";
   };
   window.fecharAjudaTelaSistema=function(){ var m=el("ajudaTelaModal"); if(m) m.style.display="none"; };
@@ -21441,6 +21441,168 @@ document.addEventListener("DOMContentLoaded",function(){
     ".btn-ajuda-tela{white-space:nowrap}";
   document.head.appendChild(css);
   if(document.readyState==="loading") document.addEventListener("DOMContentLoaded",colocarBotao); else colocarBotao();
+})();
+
+</script>
+<script>
+/* v27: "Primeiros passos" no Início para clínica nova */
+(function(){
+  function el(id){ return document.getElementById(id); }
+  function ehSuporte(){ try{ return !!usuarioSuporteSuperadminPainelSistema(usuarioAtualSistema()); }catch(e){ return false; } }
+  function podeConfigurar(){ try{ return usuarioTemAcessoTela("configuracoes"); }catch(e){ return false; } }
+  function conf(){ try{ return configSistemaSeguro()||{}; }catch(e){ try{ return configSistema()||{}; }catch(_){ return {}; } } }
+  function um(k){ try{ var v=get(k); return (Array.isArray(v)&&v[0]&&typeof v[0]==="object")?v[0]:{}; }catch(e){ return {}; } }
+  function lista(k){ try{ var v=get(k); return Array.isArray(v)?v:[]; }catch(e){ return []; } }
+
+  function irConfig(aba,alvo){
+    try{ abrirTela("configuracoes",document.querySelector('.nav button[onclick*="configuracoes"]')); }catch(e){}
+    setTimeout(function(){
+      try{ window.trocarAbaConfigSistema && window.trocarAbaConfigSistema(aba); }catch(e){}
+      var x=alvo?el(alvo):null; if(x){ try{ x.scrollIntoView({behavior:"smooth",block:"center"}); }catch(e){} }
+    },300);
+  }
+  function irTela(id){ try{ abrirTela(id,document.querySelector('.nav button[onclick*="\''+id+'\'"]')); }catch(e){} }
+
+  var PASSOS=[
+    {id:"dados",t:"Preencher os dados da clínica",d:"Responsável, WhatsApp e cidade. Aparecem nos termos e nas mensagens.",
+      ok:function(){ var c=conf(), d=um("dadosClinica"); return !!(String(c.resp||c.responsavel||"").trim() && String(c.whats||"").trim() && String(d.cidade||"").trim()); },
+      ir:function(){ irConfig("clinica","confResp"); }},
+    {id:"equipe",t:"Cadastrar os profissionais",d:"Quem atende na clínica. Eles aparecem na agenda e nos termos.",
+      ok:function(){ var c=conf(); return (Array.isArray(c.profissionais)&&c.profissionais.length>0) || lista("profissionaisTermo").length>0; },
+      ir:function(){ irConfig("equipe"); }},
+    {id:"taxas",t:"Informar as taxas da maquininha",d:"Assim o Financeiro já desconta a taxa de cada pagamento.",
+      ok:function(){ var t=um("taxasMaquininha"); return Object.keys(t).some(function(k){ return k!=="id" && parseFloat(String(t[k]).replace(",","."))>0; }); },
+      ir:function(){ irConfig("clinica","cfgTaxasMaquininha"); }},
+    {id:"aparencia",t:"Colocar o logo da clínica",d:"Opcional. O logo sai nos termos e relatórios impressos.",
+      ok:function(){ var t=um("temaClinica"); return !!t.logo; },
+      ir:function(){ irConfig("aparencia"); }},
+    {id:"paciente",t:"Cadastrar o primeiro paciente",d:"Nome e telefone já bastam para começar.",
+      ok:function(){ return lista("pacientes").length>0; },
+      ir:function(){ irTela("pacientes"); }},
+    {id:"agenda",t:"Marcar o primeiro horário na agenda",d:"Depois ele aparece aqui no Início, com o botão de confirmar no WhatsApp.",
+      ok:function(){ return lista("agenda").some(function(a){ return !a.bloqueio; }); },
+      ir:function(){ irTela("agenda"); }}
+  ];
+  window.irPassoInicialSistema=function(id){ var p=PASSOS.filter(function(x){ return x.id===id; })[0]; if(p) p.ir(); };
+  window.ocultarPrimeirosPassosSistema=function(){
+    if(!confirm("Esconder os primeiros passos? Você pode configurar tudo depois em Configurações.")) return;
+    try{ set("primeirosPassosOcultos",[{em:new Date().toISOString()}]); }catch(e){}
+    var b=el("iniPrimeirosPassos"); if(b) b.remove();
+  };
+
+  function mostrar(){
+    try{
+      var dash=el("dashboard"); if(!dash) return;
+      var box=el("iniPrimeirosPassos");
+      var oculto=lista("primeirosPassosOcultos").length>0;
+      if(ehSuporte() || !podeConfigurar() || oculto){ if(box) box.remove(); return; }
+      var feitos=PASSOS.filter(function(p){ try{ return p.ok(); }catch(e){ return false; } });
+      if(feitos.length===PASSOS.length){ if(box) box.remove(); return; }
+      if(!box){ box=document.createElement("div"); box.id="iniPrimeirosPassos"; box.className="ini-pp"; }
+      var ref=el("inicioV22");
+      if(ref && ref.parentNode===dash){ if(box.nextSibling!==ref) dash.insertBefore(box,ref); }
+      else if(box.parentNode!==dash) dash.insertBefore(box,dash.firstChild);
+      var pct=Math.round(feitos.length/PASSOS.length*100);
+      box.innerHTML='<div class="ini-pp-topo"><div><h3>🚀 Primeiros passos</h3><p>Deixe a clínica pronta para usar. '+feitos.length+' de '+PASSOS.length+' feitos.</p></div>'+
+        '<button type="button" class="ini-pp-ocultar" onclick="ocultarPrimeirosPassosSistema()">Esconder</button></div>'+
+        '<div class="ini-pp-barra"><span style="width:'+pct+'%"></span></div>'+
+        '<div class="ini-pp-lista">'+PASSOS.map(function(p){
+          var ok=false; try{ ok=p.ok(); }catch(e){}
+          return '<div class="ini-pp-item'+(ok?' feito':'')+'"><span class="ini-pp-check">'+(ok?'✅':'⬜')+'</span><div><b>'+p.t+'</b><small>'+p.d+'</small></div>'+
+            (ok?'':'<button type="button" class="btn-light" onclick="irPassoInicialSistema(\''+p.id+'\')">Fazer agora</button>')+'</div>';
+        }).join("")+'</div>';
+    }catch(e){ console.warn("Primeiros passos:",e); }
+  }
+  window.mostrarPrimeirosPassosSistema=mostrar;
+
+  var css=document.createElement("style");
+  css.textContent=
+    ".ini-pp{margin:0 0 14px;padding:16px 18px;border-radius:16px;background:rgba(255,255,255,.75);border:1px solid rgba(0,0,0,.08)}"+
+    ".ini-pp-topo{display:flex;justify-content:space-between;align-items:flex-start;gap:10px}.ini-pp h3{margin:0 0 3px;font-size:18px}.ini-pp p{margin:0;font-size:14px;opacity:.8}"+
+    ".ini-pp-ocultar{background:none;border:0;font-size:13px;text-decoration:underline;cursor:pointer;opacity:.7;color:inherit}"+
+    ".ini-pp-barra{height:8px;border-radius:8px;background:rgba(0,0,0,.08);margin:10px 0 12px;overflow:hidden}.ini-pp-barra span{display:block;height:100%;background:#5aa36b;border-radius:8px}"+
+    ".ini-pp-lista{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:8px}"+
+    ".ini-pp-item{display:flex;align-items:center;gap:10px;padding:9px 11px;border-radius:12px;background:rgba(255,255,255,.8);border:1px solid rgba(0,0,0,.06)}"+
+    ".ini-pp-item>div{flex:1}.ini-pp-item b{display:block;font-size:14.5px}.ini-pp-item small{display:block;font-size:12.5px;opacity:.75;line-height:1.35}"+
+    ".ini-pp-item.feito{opacity:.6}.ini-pp-item.feito b{text-decoration:line-through}.ini-pp-item .btn-light{white-space:nowrap;padding:7px 12px;font-size:13px}";
+  document.head.appendChild(css);
+
+  setTimeout(mostrar,1600);
+  setInterval(function(){ if(!document.hidden){ var d=el("dashboard"); if(d && d.classList.contains("active")) mostrar(); } },30000);
+  var baseAbrir=window.abrirTela;
+  if(typeof baseAbrir==="function"){
+    window.abrirTela=function(id){ var r=baseAbrir.apply(this,arguments); if(id==="dashboard") setTimeout(mostrar,80); return r; };
+    try{ abrirTela=window.abrirTela; }catch(e){}
+  }
+  window.addEventListener("gepConfigOnlineBaixada",function(){ setTimeout(mostrar,100); });
+})();
+
+</script>
+<script>
+/* v27: no computador, os botões de WhatsApp abrem direto no aplicativo do WhatsApp (sem a página do meio) */
+(function(){
+  var celular=/Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent||"") || (navigator.platform==="MacIntel" && navigator.maxTouchPoints>1);
+  window.whatsDiretoNoComputadorSistema=!celular;
+  if(celular) return; /* no celular e no tablet o wa.me já abre direto no WhatsApp */
+
+  var RE=/^https?:\/\/(wa\.me|api\.whatsapp\.com)\//i;
+  var abrirOriginal=window.open;
+
+  function paraApp(url){
+    try{
+      var u=new URL(url);
+      var tel="";
+      if(/wa\.me$/i.test(u.hostname)) tel=u.pathname.replace(/\D/g,"");
+      else tel=(u.searchParams.get("phone")||"").replace(/\D/g,"");
+      var txt=u.searchParams.get("text")||"";
+      return "whatsapp://send?phone="+tel+(txt?"&text="+encodeURIComponent(txt):"");
+    }catch(e){ return ""; }
+  }
+
+  function aviso(url){
+    try{
+      var v=document.getElementById("whatsNaoAbriu"); if(v) v.remove();
+      v=document.createElement("div"); v.id="whatsNaoAbriu";
+      v.style.cssText="position:fixed;left:50%;bottom:22px;transform:translateX(-50%);z-index:99999;background:#fff;color:#333;border:1px solid rgba(0,0,0,.15);border-radius:14px;padding:12px 16px;box-shadow:0 10px 30px rgba(0,0,0,.2);font-size:14px;display:flex;gap:10px;align-items:center;flex-wrap:wrap;max-width:92vw";
+      v.innerHTML='<span>O WhatsApp do computador não abriu?</span>';
+      var b=document.createElement("button"); b.type="button"; b.className="btn-light"; b.textContent="Abrir pelo navegador";
+      b.onclick=function(){ abrirOriginal.call(window,url,"_blank"); v.remove(); };
+      var x=document.createElement("button"); x.type="button"; x.className="btn-light"; x.textContent="Fechar"; x.onclick=function(){ v.remove(); };
+      v.appendChild(b); v.appendChild(x); document.body.appendChild(v);
+      setTimeout(function(){ if(v.parentNode) v.remove(); },12000);
+    }catch(e){}
+  }
+
+  function abrirNoApp(url){
+    var app=paraApp(url);
+    if(!app){ return abrirOriginal.call(window,url,"_blank"); }
+    var saiu=false;
+    function marcar(){ saiu=true; }
+    window.addEventListener("blur",marcar,{once:true});
+    document.addEventListener("visibilitychange",marcar,{once:true});
+    try{ window.irParaAppWhatsSistema(app); }catch(e){}
+    /* Se em 2,5 s o aplicativo não abriu, oferece abrir pelo navegador */
+    setTimeout(function(){
+      window.removeEventListener("blur",marcar); document.removeEventListener("visibilitychange",marcar);
+      if(!saiu && document.hasFocus()) aviso(url);
+    },2500);
+    return null;
+  }
+  window.irParaAppWhatsSistema=function(app){ window.location.href=app; };
+  window.abrirWhatsAppSistema=function(url){ return RE.test(String(url||""))?abrirNoApp(String(url)):abrirOriginal.call(window,url,"_blank"); };
+
+  window.open=function(url){
+    if(RE.test(String(url||""))) return abrirNoApp(String(url));
+    return abrirOriginal.apply(window,arguments);
+  };
+  document.addEventListener("click",function(ev){
+    var a=ev.target && ev.target.closest ? ev.target.closest("a[href]") : null;
+    if(!a) return;
+    var h=a.getAttribute("href")||"";
+    if(!RE.test(h)) return;
+    ev.preventDefault();
+    abrirNoApp(a.href);
+  },true);
 })();
 
 </script>

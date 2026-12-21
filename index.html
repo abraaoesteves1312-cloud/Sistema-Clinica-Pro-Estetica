@@ -21109,7 +21109,7 @@ document.addEventListener("DOMContentLoaded",function(){
 <script>
 /* v25: proteção contra dois aparelhos marcarem o mesmo horário + versão no menu */
 (function(){
-  var VERSAO_TELA="v25";
+  var VERSAO_TELA="v26";
   var DATA_VERSAO="21/12/2026";
 
   /* ---------- Versão no menu ---------- */
@@ -21209,6 +21209,22 @@ document.addEventListener("DOMContentLoaded",function(){
   function el(id){ return document.getElementById(id); }
   function esc(t){ return String(t==null?"":t).replace(/[&<>"']/g,function(c){ return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]; }); }
 
+  /* ================= SUPORTE (WhatsApp) ================= */
+  var SUPORTE_WHATS="5511992940413";
+  function nomeClinicaSuporte(){
+    var n=""; try{ n=(document.getElementById("clinicaLogada")||{}).innerText||""; }catch(e){}
+    if(!n || /cl[ií]nica logada/i.test(n)){ try{ n=configSistemaSeguro().clinica||""; }catch(e){} }
+    return String(n||"").trim();
+  }
+  window.falarComSuporteSistema=function(assunto){
+    var c=nomeClinicaSuporte();
+    var t="Olá! "+(c?"Aqui é da clínica "+c+". ":"")+"Uso o Gestão Estética Pro. "+(assunto||"Preciso de ajuda.");
+    window.open("https://wa.me/"+SUPORTE_WHATS+"?text="+encodeURIComponent(t),"_blank");
+  };
+  function botaoSuporte(assunto,classe){
+    return '<button type="button" class="'+(classe||"btn-light")+' btn-suporte-whats" onclick="falarComSuporteSistema(\''+assunto.replace(/'/g,"")+'\')">💬 Falar com o suporte</button>';
+  }
+
   /* ================= AVISO DO PLANO / TESTE ================= */
   function ehSuporte(){ try{ return !!usuarioSuporteSuperadminPainelSistema(usuarioAtualSistema()); }catch(e){ return false; } }
   function podeVerPlano(){ try{ return usuarioTemAcessoTela("configuracoes"); }catch(e){ return false; } }
@@ -21284,7 +21300,8 @@ document.addEventListener("DOMContentLoaded",function(){
       if(ref && ref.parentNode===dash){ if(box.nextSibling!==ref) dash.insertBefore(box,ref); }
       else if(box.parentNode!==dash) dash.insertBefore(box,dash.firstChild);
       box.className="ini-plano-aviso "+aviso.nivel;
-      box.innerHTML='<span>'+aviso.texto+'</span>';
+      var assunto=/teste/i.test(aviso.texto)?"Quero continuar usando depois do período de teste.":(/pendente|venceu|vence/i.test(aviso.texto)?"Quero falar sobre a mensalidade do meu plano.":"Preciso de ajuda.");
+      box.innerHTML='<span>'+aviso.texto+'</span>'+botaoSuporte(assunto,"btn-light");
     }catch(e){ console.warn("Aviso do plano:",e); }
   }
   window.mostrarAvisoPlanoSistema=mostrarAvisoPlano;
@@ -21294,6 +21311,19 @@ document.addEventListener("DOMContentLoaded",function(){
   if(typeof baseAbrir==="function"){
     window.abrirTela=function(id){ var r=baseAbrir.apply(this,arguments); if(id==="dashboard") setTimeout(mostrarAvisoPlano,60); return r; };
     try{ abrirTela=window.abrirTela; }catch(e){}
+  }
+
+  var baseBloqueio=window.aplicarBloqueioPlanoComercialSistema;
+  if(typeof baseBloqueio==="function"){
+    window.aplicarBloqueioPlanoComercialSistema=function(){
+      var r=baseBloqueio.apply(this,arguments);
+      try{
+        var ac=document.querySelector("#planoBloqueioOverlaySistema .plano-bloqueio-acoes");
+        if(ac && !ac.querySelector(".btn-suporte-whats")) ac.insertAdjacentHTML("afterbegin",botaoSuporte("Meu acesso foi bloqueado e quero regularizar o plano.","btn-main"));
+      }catch(e){}
+      return r;
+    };
+    try{ aplicarBloqueioPlanoComercialSistema=window.aplicarBloqueioPlanoComercialSistema; }catch(e){}
   }
 
   /* ================= AJUDA "COMO USAR" ================= */
@@ -21382,7 +21412,7 @@ document.addEventListener("DOMContentLoaded",function(){
     var m=el("ajudaTelaModal");
     if(!m){ m=document.createElement("div"); m.id="ajudaTelaModal"; m.className="ajuda-modal"; document.body.appendChild(m);
       m.addEventListener("click",function(ev){ if(ev.target===m) fecharAjudaTelaSistema(); }); }
-    m.innerHTML='<div class="ajuda-card"><h3>❓ Como usar: '+esc(a.t)+'</h3><ol>'+a.p.map(function(x){ return "<li>"+x+"</li>"; }).join("")+'</ol><button type="button" class="btn-main" onclick="fecharAjudaTelaSistema()">Entendi</button></div>';
+    m.innerHTML='<div class="ajuda-card"><h3>❓ Como usar: '+esc(a.t)+'</h3><ol>'+a.p.map(function(x){ return "<li>"+x+"</li>"; }).join("")+'</ol><button type="button" class="btn-main" onclick="fecharAjudaTelaSistema()">Entendi</button><div class="ajuda-suporte">Ainda com dúvida? '+botaoSuporte("Tenho uma dúvida na tela "+a.t+".","btn-light")+'</div></div>';
     m.style.display="flex";
   };
   window.fecharAjudaTelaSistema=function(){ var m=el("ajudaTelaModal"); if(m) m.style.display="none"; };
@@ -21406,7 +21436,9 @@ document.addEventListener("DOMContentLoaded",function(){
     ".ajuda-modal{position:fixed;inset:0;background:rgba(0,0,0,.45);display:none;align-items:center;justify-content:center;z-index:99999;padding:16px}"+
     ".ajuda-card{background:#fff;color:#3b2f2a;border-radius:18px;max-width:520px;width:100%;max-height:85vh;overflow:auto;padding:22px 24px;box-shadow:0 20px 60px rgba(0,0,0,.25)}"+
     ".ajuda-card h3{margin:0 0 12px;font-size:19px}.ajuda-card ol{margin:0 0 16px;padding-left:20px}.ajuda-card li{margin:0 0 9px;line-height:1.45;font-size:15px}"+
-    ".ajuda-card .btn-main{width:100%}.btn-ajuda-tela{white-space:nowrap}";
+    ".ajuda-card .btn-main{width:100%}.ajuda-suporte{margin-top:14px;font-size:14px;display:flex;align-items:center;gap:10px;flex-wrap:wrap;justify-content:center}"+
+    ".ini-plano-aviso{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}.btn-suporte-whats{white-space:nowrap}"+
+    ".btn-ajuda-tela{white-space:nowrap}";
   document.head.appendChild(css);
   if(document.readyState==="loading") document.addEventListener("DOMContentLoaded",colocarBotao); else colocarBotao();
 })();

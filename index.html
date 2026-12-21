@@ -21106,6 +21106,312 @@ document.addEventListener("DOMContentLoaded",function(){
 .ini-ag-acoes .ativo-conf{background:#e9f7ef!important;color:#287a45!important;border-color:#bfe3cc!important}
 .ini-ag-acoes .ini-btn-falta{color:#9f2f2f!important}
 </style>
+<script>
+/* v25: proteção contra dois aparelhos marcarem o mesmo horário + versão no menu */
+(function(){
+  var VERSAO_TELA="v25";
+  var DATA_VERSAO="21/12/2026";
+
+  /* ---------- Versão no menu ---------- */
+  function mostrarVersao(){
+    try{
+      var aside=document.querySelector("aside.sidebar");
+      if(!aside || document.getElementById("versaoAppMenu")) return;
+      var d=document.createElement("div");
+      d.id="versaoAppMenu";
+      d.textContent="Versão "+VERSAO_TELA+" · "+DATA_VERSAO;
+      d.title="Se aparecer uma versão antiga aqui, feche e abra o aplicativo para atualizar.";
+      d.style.cssText="margin:14px 8px 4px;padding:6px 10px;border-radius:10px;font-size:11.5px;opacity:.7;text-align:center;border:1px dashed currentColor;";
+      aside.appendChild(d);
+    }catch(e){}
+  }
+  window.GEP_VERSAO_TELA=VERSAO_TELA;
+  if(document.readyState==="loading") document.addEventListener("DOMContentLoaded",mostrarVersao); else mostrarVersao();
+
+  /* ---------- Conferir o online antes de salvar ---------- */
+  function comTempo(p,ms){ return Promise.race([p,new Promise(function(res){ setTimeout(function(){ res(null); },ms); })]); }
+
+  /* Traz para este aparelho os horários do dia que foram marcados em OUTRO aparelho.
+     Só acrescenta o que falta aqui; não apaga nem altera nada que já existe neste aparelho. */
+  async function trazerDiaDoOnline(data){
+    try{
+      if(!data) return 0;
+      var online=configOnlineSistema();
+      if(!online || !online.ativo || !online.clinicId) return 0;
+      var db=clienteSupabaseSistema(); if(!db) return 0;
+      var s=await comTempo(db.auth.getSession(),4000);
+      if(!s || !s.data || !s.data.session) return 0;
+      var r=await comTempo(db.from("appointments").select("*").eq("clinic_id",online.clinicId).eq("appointment_date",data),5000);
+      if(!r || r.error || !Array.isArray(r.data)) return 0;
+      var lista=get("agenda");
+      var ids=new Set(lista.map(function(x){ return String(x.id); }));
+      var novos=r.data.filter(function(x){ return !ids.has(String(x.local_id || x.id)); });
+      if(!novos.length) return 0;
+      var pids=novos.map(function(x){ return x.patient_id; }).filter(Boolean);
+      var nomes=new Map();
+      if(pids.length){
+        try{
+          var rp=await comTempo(db.from("patients").select("id,full_name").in("id",pids),4000);
+          if(rp && !rp.error && Array.isArray(rp.data)) rp.data.forEach(function(p){ nomes.set(String(p.id),p.full_name||""); });
+        }catch(e){}
+      }
+      novos.forEach(function(x){
+        x.patients={full_name:nomes.get(String(x.patient_id||""))||""};
+        var item=agendaOnlineParaLocalSistema(x);
+        if(!item.paciente && !item.bloqueio) item.paciente="Paciente (marcado em outro aparelho)";
+        lista.push(item);
+      });
+      set("agenda",lista);
+      return novos.length;
+    }catch(e){ console.warn("Conferência da agenda online:",e); return 0; }
+  }
+  window.trazerDiaAgendaDoOnlineSistema=trazerDiaDoOnline;
+
+  var conferindo=false;
+  function protegido(nomeFn,pegarData){
+    var base=window[nomeFn];
+    if(typeof base!=="function") return;
+    var novo=function(){
+      var self=this, args=arguments;
+      if(conferindo) return;
+      var data="";
+      try{ data=pegarData.apply(self,args)||""; }catch(e){}
+      conferindo=true;
+      var botao=null;
+      try{ botao=document.activeElement && document.activeElement.tagName==="BUTTON" ? document.activeElement : null; }catch(e){}
+      var textoBotao=botao?botao.textContent:"";
+      if(botao){ botao.disabled=true; botao.textContent="Conferindo horário..."; }
+      var qtd=0;
+      trazerDiaDoOnline(data).then(function(n){ qtd=n||0; }).catch(function(){}).then(function(){
+        conferindo=false;
+        if(botao){ botao.disabled=false; botao.textContent=textoBotao; }
+        /* Salva primeiro, com o horário que a pessoa escolheu: se outro aparelho já marcou, o aviso de "Horário ocupado" aparece. */
+        try{ base.apply(self,args); }catch(e){ console.error(e); alert("Não foi possível salvar: "+(e && e.message ? e.message : e)); }
+        if(qtd){ try{ atualizarTudo(); }catch(e){} }
+      });
+    };
+    window[nomeFn]=novo;
+    return novo;
+  }
+
+  var f1=protegido("salvarAgenda",function(){ var el=document.getElementById("ageData"); return el?el.value:""; });
+  if(f1){ try{ salvarAgenda=f1; }catch(e){} }
+  var f2=protegido("salvarAlteracaoAgenda",function(){ var el=document.getElementById("agendaEditData"); return el?el.value:""; });
+  if(f2){ try{ salvarAlteracaoAgenda=f2; }catch(e){} }
+  var f3=protegido("bloquearHorarioAgenda",function(){ var el=document.getElementById("ageData"); return el?el.value:""; });
+  if(f3){ try{ bloquearHorarioAgenda=f3; }catch(e){} }
+})();
+
+</script>
+<script>
+/* v25: aviso dos dias de teste/plano no Início + ajuda "Como usar" em cada tela */
+(function(){
+  function el(id){ return document.getElementById(id); }
+  function esc(t){ return String(t==null?"":t).replace(/[&<>"']/g,function(c){ return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]; }); }
+
+  /* ================= AVISO DO PLANO / TESTE ================= */
+  function ehSuporte(){ try{ return !!usuarioSuporteSuperadminPainelSistema(usuarioAtualSistema()); }catch(e){ return false; } }
+  function podeVerPlano(){ try{ return usuarioTemAcessoTela("configuracoes"); }catch(e){ return false; } }
+
+  var carregandoProprio=false;
+  var baseCarregar=window.carregarPlanoClinicaOnlineSistema;
+  if(typeof baseCarregar==="function"){
+    window.carregarPlanoClinicaOnlineSistema=async function(){
+      carregandoProprio=true;
+      try{ return await baseCarregar.apply(this,arguments); }
+      finally{ carregandoProprio=false; setTimeout(mostrarAvisoPlano,50); }
+    };
+    try{ carregarPlanoClinicaOnlineSistema=window.carregarPlanoClinicaOnlineSistema; }catch(e){}
+  }
+  var baseAvaliar=window.avaliarAcessoPlanoComercialSistema;
+  if(typeof baseAvaliar==="function"){
+    window.avaliarAcessoPlanoComercialSistema=function(assinatura){
+      var r=baseAvaliar.apply(this,arguments);
+      try{
+        if(carregandoProprio){
+          var a=assinatura||{};
+          set("planoAvisoCache",[{status:String(a.status||"").toLowerCase(),teste:a.trial_ends_at||"",periodo:a.current_period_end||"",tolerancia:a.grace_ends_at||"",tem:!!a.id,em:new Date().toISOString()}]);
+        }
+      }catch(e){}
+      return r;
+    };
+    try{ avaliarAcessoPlanoComercialSistema=window.avaliarAcessoPlanoComercialSistema; }catch(e){}
+  }
+
+  function diaLocal(d){ return new Date(d.getFullYear(),d.getMonth(),d.getDate()).getTime(); }
+  function diasAte(iso){
+    var d=new Date(iso); if(isNaN(d.getTime())) return null;
+    return Math.round((diaLocal(d)-diaLocal(new Date()))/86400000);
+  }
+  function dataBR(iso){ var d=new Date(iso); if(isNaN(d.getTime())) return ""; return String(d.getDate()).padStart(2,"0")+"/"+String(d.getMonth()+1).padStart(2,"0")+"/"+d.getFullYear(); }
+  function quando(n){ return n<=0 ? "termina hoje" : (n===1 ? "falta 1 dia" : "faltam "+n+" dias"); }
+
+  function montarAviso(){
+    var c=null; try{ c=(get("planoAvisoCache")||[])[0]; }catch(e){}
+    if(!c || !c.tem) return null;
+    var st=c.status;
+    if(st==="trialing"){
+      var n=c.teste ? diasAte(c.teste) : null;
+      if(n===null) return {nivel:"info",texto:"🎁 Você está no período de teste do Gestão Estética Pro."};
+      if(n>=0) return {nivel:n<=3?"forte":"info",texto:"🎁 Período de teste até <b>"+dataBR(c.teste)+"</b> — "+quando(n)+"."+(n<=3?" Para continuar usando depois disso, fale com o suporte do Gestão Estética Pro.":"")};
+      var t=c.tolerancia ? diasAte(c.tolerancia) : null;
+      if(t!==null && t>=0) return {nivel:"forte",texto:"⏰ Seu período de teste terminou. O acesso continua liberado até <b>"+dataBR(c.tolerancia)+"</b> ("+quando(t)+"). Fale com o suporte para continuar usando."};
+      return null;
+    }
+    if(st==="past_due" || st==="grace"){
+      var g=c.tolerancia ? diasAte(c.tolerancia) : null;
+      return {nivel:"forte",texto:"⚠️ Pagamento pendente."+(g!==null && g>=0 ? " O acesso continua liberado até <b>"+dataBR(c.tolerancia)+"</b> ("+quando(g)+")." : "")+" Fale com o suporte para regularizar."};
+    }
+    if(st==="active" && c.periodo){
+      var p=diasAte(c.periodo);
+      if(p!==null && p>=0 && p<=5) return {nivel:p<=2?"forte":"info",texto:"📅 Sua mensalidade vence em <b>"+dataBR(c.periodo)+"</b> — "+quando(p)+"."};
+      if(p!==null && p<0){
+        var tt=c.tolerancia ? diasAte(c.tolerancia) : null;
+        if(tt!==null && tt>=0) return {nivel:"forte",texto:"⚠️ O período do plano venceu. O acesso continua liberado até <b>"+dataBR(c.tolerancia)+"</b> ("+quando(tt)+")."};
+      }
+    }
+    return null;
+  }
+
+  function mostrarAvisoPlano(){
+    try{
+      var dash=el("dashboard"); if(!dash) return;
+      var box=el("iniPlanoAviso");
+      var aviso=(!ehSuporte() && podeVerPlano()) ? montarAviso() : null;
+      if(!aviso){ if(box) box.remove(); return; }
+      if(!box){ box=document.createElement("div"); box.id="iniPlanoAviso"; }
+      var ref=el("inicioV22");
+      if(ref && ref.parentNode===dash){ if(box.nextSibling!==ref) dash.insertBefore(box,ref); }
+      else if(box.parentNode!==dash) dash.insertBefore(box,dash.firstChild);
+      box.className="ini-plano-aviso "+aviso.nivel;
+      box.innerHTML='<span>'+aviso.texto+'</span>';
+    }catch(e){ console.warn("Aviso do plano:",e); }
+  }
+  window.mostrarAvisoPlanoSistema=mostrarAvisoPlano;
+  setTimeout(mostrarAvisoPlano,1500);
+  setInterval(function(){ if(!document.hidden) mostrarAvisoPlano(); },60000);
+  var baseAbrir=window.abrirTela;
+  if(typeof baseAbrir==="function"){
+    window.abrirTela=function(id){ var r=baseAbrir.apply(this,arguments); if(id==="dashboard") setTimeout(mostrarAvisoPlano,60); return r; };
+    try{ abrirTela=window.abrirTela; }catch(e){}
+  }
+
+  /* ================= AJUDA "COMO USAR" ================= */
+  var AJUDA={
+    dashboard:{t:"Início",p:[
+      "Aqui você vê o resumo do dia: a agenda de hoje, quem precisa de atenção, os aniversariantes e os retornos da semana.",
+      "Na agenda de hoje, clique em <b>💬 Confirmar</b> para abrir o WhatsApp com a mensagem pronta. Depois é só apertar Enviar no WhatsApp.",
+      "Quando a paciente responder que vem, clique em <b>👍 Confirmou</b>.",
+      "No fim do atendimento, clique em <b>Marcar atendido</b>. Se ela não vier, clique em <b>Faltou</b>. Errou? Use <b>Desfazer</b>.",
+      "Os botões de cima (Novo paciente, Agendar, Localizar paciente) levam direto para essas tarefas."]},
+    pacientes:{t:"Pacientes",p:[
+      "Para cadastrar, preencha o formulário do topo (nome e telefone são o principal) e clique em salvar.",
+      "Para achar alguém, digite parte do nome, CPF ou telefone na busca. A lista mostra os recentes; clique em <b>Ver todos</b> para ver a lista inteira.",
+      "Clique na paciente para abrir a <b>Central do paciente</b>, onde ficam anamnese, evolução, fotos e financeiro dela.",
+      "Se aparecer aviso de nome e telefone repetidos, confira se a paciente já não estava cadastrada antes de salvar."]},
+    agenda:{t:"Agenda",p:[
+     "Pesquise e selecione a paciente.",
+       "Escolha o dia no calendário e clique num horário <b>Livre</b> da grade.",
+       "Informe o procedimento, o profissional e a duração.",
+       "Clique em salvar. Se outro aparelho já marcou aquele horário, o sistema avisa e não deixa marcar por cima.",
+      "Para mudar ou desmarcar, clique no horário ocupado na grade. Para bloquear um horário (almoço, folga), use <b>Bloquear horário</b>."]},
+    autorizacoes:{t:"Autorizações",p:[
+      "Escolha a paciente e o procedimento: o termo de autorização certo aparece sozinho.",
+      "Leia com a paciente, colete a assinatura e salve.",
+      "O termo fica guardado na Central do paciente e pode ser impresso com o logo da clínica."]},
+    mapaBotox:{t:"Mapa Botox",p:[
+      "Escolha a paciente e o produto.",
+      "Clique nos pontos do rosto e informe a dose de cada ponto. O total de unidades é somado sozinho.",
+      "Ao salvar, o mapa fica no histórico da paciente e a quantidade usada sai do estoque.",
+      "Use imprimir para entregar ou arquivar o mapa."]},
+    financeiro:{t:"Financeiro",p:[
+      "Para registrar um recebimento, escolha a paciente, o valor e a forma de pagamento. A taxa da maquininha entra sozinha (configure as taxas em Configurações).",
+      "Lance também as despesas, para o lucro sair certo.",
+      "Use os filtros de período para ver o que entrou, o que saiu e o que ainda está para receber."]},
+    estoque:{t:"Estoque",p:[
+      "Cadastre cada material com a quantidade mínima. Quando ficar abaixo do mínimo, aparece um alerta.",
+      "Ao comprar, registre a compra com lote e validade: a quantidade soma sozinha.",
+      "Os materiais usados na evolução e no Mapa Botox saem do estoque automaticamente."]},
+    relatorios:{t:"Relatórios",p:[
+      "Escolha o período (mês, ano ou datas) para ver faturamento, atendimentos e comparação com o período anterior.",
+      "Veja os procedimentos e profissionais que mais renderam, de onde vêm as pacientes e quem mais faltou.",
+      "Em <b>Pacientes para chamar de volta</b> aparecem as pacientes que não vêm há mais de 90 dias, com botão para mandar mensagem.",
+      "Use imprimir para gerar o relatório com o logo da clínica."]},
+    configuracoes:{t:"Configurações",p:[
+      "<b>Clínica:</b> nome, responsável, WhatsApp, endereço e CNPJ. Eles aparecem nos termos e nas mensagens.",
+      "<b>Equipe:</b> cadastre quem usa o sistema e os profissionais que atendem.",
+      "<b>Online:</b> deixa os dados iguais em todos os aparelhos da clínica.",
+      "<b>Backup:</b> faça uma cópia de segurança pelo menos uma vez por semana.",
+      "<b>Aparência:</b> escolha as cores e o logo da clínica."]},
+    prontuario:{t:"Central do paciente",p:[
+      "Aqui fica tudo da paciente escolhida, separado em abas no topo: resumo, cadastro, anamnese, evolução, fotos, financeiro.",
+      "Os avisos de alergia e saúde aparecem em destaque no cabeçalho.",
+      "O botão do WhatsApp abre a conversa com a paciente."]},
+    anamnese:{t:"Anamnese",p:[
+      "Preencha a ficha de saúde da paciente. Se ela já tem uma anamnese, clique em <b>Carregar para atualizar</b> em vez de começar do zero.",
+      "Marque as queixas do rosto e do corpo; na figura do corpo dá para clicar e marcar o local.",
+      "No fim, a paciente assina e você clica em <b>Salvar anamnese</b>."]},
+    evolucao:{t:"Evolução",p:[
+      "Registre o que foi feito no atendimento. O procedimento de hoje da agenda já vem preenchido.",
+      "Use <b>📝 Usar modelo</b> para ter um texto pronto e só ajustar.",
+      "Ao salvar, os materiais saem do estoque e o horário da agenda fica como atendido. Depois dá para agendar o retorno e receber o pagamento ali mesmo.",
+      "Para corrigir uma evolução já salva, use <b>+ Correção / adendo</b> (o registro original fica guardado)."]},
+    fotos:{t:"Fotos",p:[
+      "Clique em <b>📷 Tirar foto agora</b> ou escolha fotos do aparelho, e informe a posição (frente, perfil...).",
+      "As fotos ficam na galeria por data. Use <b>Comparar</b> para ver o antes e depois.",
+      "Para postar, gere a imagem de antes e depois com o logo, sempre conferindo se a paciente autorizou o uso de imagem."]},
+    financeiroPaciente:{t:"Financeiro da paciente",p:[
+      "Aqui aparecem os pagamentos e os valores em aberto desta paciente.",
+      "Para receber, informe o valor e a forma de pagamento e salve."]}
+  };
+
+  function telaAtual(){
+    var s=document.querySelector(".screen.active"); var id=s?s.id:"dashboard";
+    if(id==="prontuario"){
+      var aba=""; try{ aba=prontuarioAbaAtual||""; }catch(e){}
+      if(aba==="anamnese"||aba==="avaliacao") return "anamnese";
+      if(aba==="evolucao") return "evolucao";
+      if(aba==="fotos") return "fotos";
+      if(aba==="financeiro") return "financeiroPaciente";
+    }
+    return id;
+  }
+
+  window.abrirAjudaTelaSistema=function(){
+    var a=AJUDA[telaAtual()]||AJUDA.dashboard;
+    var m=el("ajudaTelaModal");
+    if(!m){ m=document.createElement("div"); m.id="ajudaTelaModal"; m.className="ajuda-modal"; document.body.appendChild(m);
+      m.addEventListener("click",function(ev){ if(ev.target===m) fecharAjudaTelaSistema(); }); }
+    m.innerHTML='<div class="ajuda-card"><h3>❓ Como usar: '+esc(a.t)+'</h3><ol>'+a.p.map(function(x){ return "<li>"+x+"</li>"; }).join("")+'</ol><button type="button" class="btn-main" onclick="fecharAjudaTelaSistema()">Entendi</button></div>';
+    m.style.display="flex";
+  };
+  window.fecharAjudaTelaSistema=function(){ var m=el("ajudaTelaModal"); if(m) m.style.display="none"; };
+  document.addEventListener("keydown",function(ev){ if(ev.key==="Escape") fecharAjudaTelaSistema(); });
+
+  function colocarBotao(){
+    try{
+      if(el("btnAjudaTela")) return;
+      var top=document.querySelector(".topbar"); if(!top) return;
+      var dir=top.children[1]||top;
+      var b=document.createElement("button");
+      b.id="btnAjudaTela"; b.type="button"; b.className="btn-light btn-ajuda-tela"; b.textContent="❓ Como usar";
+      b.onclick=function(){ window.abrirAjudaTelaSistema(); };
+      dir.insertBefore(b,dir.firstChild);
+    }catch(e){}
+  }
+  var css=document.createElement("style");
+  css.textContent=
+    ".ini-plano-aviso{margin:0 0 14px;padding:12px 16px;border-radius:14px;font-size:14.5px;line-height:1.45;border:1px solid rgba(0,0,0,.08);background:#f4f8ff;color:#24415f}"+
+    ".ini-plano-aviso.forte{background:#fff3e0;border-color:#f0b46b;color:#7a4300;font-weight:600}"+
+    ".ajuda-modal{position:fixed;inset:0;background:rgba(0,0,0,.45);display:none;align-items:center;justify-content:center;z-index:99999;padding:16px}"+
+    ".ajuda-card{background:#fff;color:#3b2f2a;border-radius:18px;max-width:520px;width:100%;max-height:85vh;overflow:auto;padding:22px 24px;box-shadow:0 20px 60px rgba(0,0,0,.25)}"+
+    ".ajuda-card h3{margin:0 0 12px;font-size:19px}.ajuda-card ol{margin:0 0 16px;padding-left:20px}.ajuda-card li{margin:0 0 9px;line-height:1.45;font-size:15px}"+
+    ".ajuda-card .btn-main{width:100%}.btn-ajuda-tela{white-space:nowrap}";
+  document.head.appendChild(css);
+  if(document.readyState==="loading") document.addEventListener("DOMContentLoaded",colocarBotao); else colocarBotao();
+})();
+
+</script>
 </body>
 </html>
 

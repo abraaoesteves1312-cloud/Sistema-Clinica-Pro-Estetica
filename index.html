@@ -21109,7 +21109,7 @@ document.addEventListener("DOMContentLoaded",function(){
 <script>
 /* v25: proteção contra dois aparelhos marcarem o mesmo horário + versão no menu */
 (function(){
-  var VERSAO_TELA="v34";
+  var VERSAO_TELA="v35";
   var DATA_VERSAO="21/12/2026";
 
   /* ---------- Versão no menu ---------- */
@@ -22126,6 +22126,184 @@ document.addEventListener("DOMContentLoaded",function(){
     ".tab-cartoes td.tc-acoes::before{display:none}"+
     "}";
   document.head.appendChild(css);
+})();
+
+</script>
+<script>
+/* v35: Termos de uso e tratamento de dados — aceite eletrônico do administrador da clínica (registrado no online) */
+(function(){
+  var VERSAO="2026-12-21";
+  function el(id){ return document.getElementById(id); }
+
+  var TEXTO=''+
+  '<h2>Termos de Uso e de Tratamento de Dados — Gestão Estética Pro</h2>'+
+  '<p class="tu-versao">Versão de 21/12/2026</p>'+
+
+  '<h3>1. Quem são as partes</h3>'+
+  '<p><b>Contratada:</b> MOURA &amp; MORAES, inscrita no CNPJ 66.191.756/0001-73, responsável pelo sistema Gestão Estética Pro.</p>'+
+  '<p><b>Cliente:</b> a clínica, consultório ou profissional que contrata o sistema, representado pela pessoa que aceita estes termos como administradora da conta.</p>'+
+
+  '<h3>2. O que é o serviço</h3>'+
+  '<p>O Gestão Estética Pro é um sistema online para organizar a rotina da clínica: cadastro de pacientes, agenda, anamnese, termos de autorização, evolução, fotos, Mapa Botox, estoque, financeiro e relatórios. O Cliente recebe uma licença de uso do sistema enquanto a assinatura estiver ativa. O sistema não é vendido; o Cliente não recebe o código nem o direito de revender.</p>'+
+
+  '<h3>3. Acesso e usuários</h3>'+
+  '<p>O Cliente é responsável pelos usuários que cadastrar, pelas permissões que der a cada um e pela guarda das senhas. Tudo o que for feito com o login de um usuário do Cliente é considerado feito pelo Cliente. Ao perceber uso indevido, o Cliente deve trocar a senha e avisar o suporte.</p>'+
+
+  '<h3>4. Período de teste</h3>'+
+  '<p>A Contratada pode liberar um período de teste gratuito, com prazo informado no próprio sistema. Ao fim do teste e da tolerância, o acesso é bloqueado até a contratação de um plano. Os dados inseridos no teste são mantidos conforme o item 9.</p>'+
+
+  '<h3>5. Planos, pagamento e atraso</h3>'+
+  '<p>O valor e a periodicidade do plano são os informados ao Cliente no momento da contratação e aparecem em Configurações → Plano. O pagamento é feito pelos meios indicados pela Contratada (por exemplo, Pix). Em caso de atraso, o sistema concede um prazo de tolerância; depois dele, o acesso é bloqueado até a regularização. O bloqueio não apaga os dados. Valores promocionais valem pelo prazo combinado. A Contratada pode reajustar os preços avisando o Cliente com pelo menos 30 dias de antecedência.</p>'+
+
+  '<h3>6. Responsabilidades do Cliente</h3>'+
+  '<ul>'+
+  '<li>Informar dados verdadeiros e manter o cadastro da clínica atualizado.</li>'+
+  '<li>Usar o sistema de acordo com a lei e com as normas do seu conselho profissional.</li>'+
+  '<li>Obter das pacientes as autorizações necessárias (atendimento, uso de imagem, contato), usando os termos do sistema ou documentos próprios.</li>'+
+  '<li>Ser o único responsável pelo conteúdo clínico registrado (anamnese, evolução, condutas, doses, termos). Os modelos de texto e termos oferecidos pelo sistema são sugestões e devem ser revisados pelo profissional responsável antes do uso.</li>'+
+  '<li>Guardar os prontuários pelo prazo exigido pela lei e pelas normas do seu conselho, inclusive exportando os dados antes de cancelar a assinatura.</li>'+
+  '</ul>'+
+
+  '<h3>7. Responsabilidades da Contratada</h3>'+
+  '<ul>'+
+  '<li>Manter o sistema funcionando com cuidado e diligência, corrigindo falhas dentro de um prazo razoável.</li>'+
+  '<li>Prestar suporte pelo WhatsApp indicado no sistema, em horário comercial.</li>'+
+  '<li>Proteger os dados conforme o item 8.</li>'+
+  '</ul>'+
+  '<p>O sistema depende de internet e de serviços de terceiros (hospedagem e banco de dados), por isso não há garantia de funcionamento sem nenhuma interrupção. O sistema guarda os dados também no aparelho e envia ao online quando a conexão volta. A Contratada não responde por decisões clínicas, por informações registradas pelo Cliente, nem por perdas causadas por uso indevido de senhas ou por aparelhos do Cliente. Quando houver responsabilidade da Contratada, ela fica limitada ao valor pago pelo Cliente nos 12 meses anteriores ao fato, salvo nos casos em que a lei não permitir essa limitação.</p>'+
+
+  '<h3>8. Proteção de dados pessoais (LGPD — Lei 13.709/2018)</h3>'+
+  '<p><b>Papéis.</b> Em relação aos dados das pacientes, o Cliente é o <b>controlador</b> (decide por que e como os dados são usados) e a Contratada é a <b>operadora</b> (trata os dados em nome do Cliente, apenas para fazer o sistema funcionar).</p>'+
+  '<ul>'+
+  '<li>A Contratada usa os dados somente para prestar o serviço, conforme as instruções do Cliente e estes termos. Não vende, não compartilha para publicidade e não usa os dados das pacientes para outros fins.</li>'+
+  '<li>Os dados de cada clínica ficam separados; cada usuário só acessa os dados da própria clínica, mediante login. A comunicação com o sistema é criptografada.</li>'+
+  '<li>A Contratada pode acessar os dados apenas quando necessário para suporte, correção de falhas ou cumprimento de obrigação legal, mantendo sigilo.</li>'+
+  '<li>Para funcionar, o sistema usa fornecedores de infraestrutura (hospedagem do sistema e banco de dados em nuvem), que podem armazenar dados fora do Brasil, com proteções adequadas. Se o Cliente contratar recursos de mensagens automáticas, o provedor de mensagens também participará do tratamento.</li>'+
+  '<li>Se ocorrer um incidente de segurança que possa trazer risco às pacientes, a Contratada avisará o Cliente sem demora injustificada, com as informações disponíveis, para que o Cliente cumpra suas obrigações perante as pacientes e a ANPD.</li>'+
+  '<li>Pedidos das pacientes (acesso, correção, exclusão, cópia) devem ser atendidos pelo Cliente; a Contratada ajudará no que depender do sistema.</li>'+
+  '</ul>'+
+  '<p>Os dados de cadastro da própria clínica e de seus usuários (nome, e-mail, telefone, dados de pagamento) são tratados pela Contratada como controladora, para gerir a assinatura, cobrar, dar suporte e cumprir obrigações legais.</p>'+
+
+  '<h3>9. Cancelamento e destino dos dados</h3>'+
+  '<p>O Cliente pode cancelar a assinatura a qualquer momento, avisando o suporte. Após o cancelamento ou o fim do teste sem contratação, os dados ficam guardados por <b>90 (noventa) dias</b>, período em que o Cliente pode pedir uma cópia (backup). Depois desse prazo, os dados são apagados de forma definitiva, salvo o que a Contratada precise manter por obrigação legal. Cabe ao Cliente guardar a cópia dos prontuários pelo prazo legal.</p>'+
+
+  '<h3>10. Propriedade do sistema</h3>'+
+  '<p>O sistema, sua marca, telas, textos e código pertencem à Contratada. Os dados inseridos pelo Cliente pertencem ao Cliente e às respectivas pacientes.</p>'+
+
+  '<h3>11. Mudanças nestes termos</h3>'+
+  '<p>A Contratada pode atualizar estes termos. Quando isso acontecer, o sistema mostrará a nova versão e pedirá um novo aceite. Mudanças de preço seguem o aviso do item 5.</p>'+
+
+  '<h3>12. Aceite e foro</h3>'+
+  '<p>Ao marcar "Li e aceito" e clicar em Aceitar, o administrador declara ter poderes para representar o Cliente e concorda com estes termos. O sistema registra quem aceitou, a data, a hora e a versão. Fica eleito o foro da Comarca de São Paulo/SP para resolver qualquer questão sobre estes termos, salvo regra legal diferente.</p>';
+
+  window.TERMOS_USO_HTML_SISTEMA=TEXTO;
+  window.TERMOS_USO_VERSAO_SISTEMA=VERSAO;
+
+  function ehSuporte(){ try{ return !!usuarioSuporteSuperadminPainelSistema(usuarioAtualSistema()); }catch(e){ return false; } }
+  function ehAdminClinica(){ try{ var u=usuarioAtualSistema()||{}; return /administrador/i.test(String(u.perfil||u.role||"")) || usuarioTemAcessoTela("configuracoes"); }catch(e){ return false; } }
+  function online(){ try{ var o=configOnlineSistema(); var db=clienteSupabaseSistema(); return (o&&o.ativo&&o.clinicId&&db)?{o:o,db:db}:null; }catch(e){ return null; } }
+  function chaveLocal(cid){ return "gepV2_syncPend_termos_"+cid+"_"+VERSAO; }
+
+  async function jaAceitou(c){
+    try{ if(localStorage.getItem(chaveLocal(c.o.clinicId))==="ok") return true; }catch(e){}
+    var r=await consultaOnlineComTempoSistema(c.db.from("terms_acceptances").select("id").eq("clinic_id",c.o.clinicId).eq("version",VERSAO).limit(1),"Consulta dos termos",15);
+    if(r.error) return null; /* não deu para conferir: não bloqueia */
+    var ok=(r.data||[]).length>0;
+    if(ok){ try{ localStorage.setItem(chaveLocal(c.o.clinicId),"ok"); }catch(e){} }
+    return ok;
+  }
+
+  var aberto=false, conferindo=false;
+  window.conferirTermosUsoSistema=async function(){
+    if(aberto || conferindo) return;
+    if(ehSuporte() || !ehAdminClinica()) return;
+    var app=el("app"); if(!app || !app.classList.contains("active")) return;
+    var c=online(); if(!c) return;
+    conferindo=true;
+    try{
+      var s=await c.db.auth.getSession(); if(!s || !s.data || !s.data.session) return;
+      var ok=await jaAceitou(c);
+      if(ok===false) mostrar(false);
+    }catch(e){ console.warn("Termos de uso:",e); }
+    finally{ conferindo=false; }
+  };
+
+  function mostrar(soLer){
+    aberto=true;
+    var m=el("termosUsoModal");
+    if(!m){ m=document.createElement("div"); m.id="termosUsoModal"; document.body.appendChild(m); }
+    m.className="tu-modal";
+    m.innerHTML='<div class="tu-card"><div class="tu-texto" id="tuTexto">'+TEXTO+'</div>'+
+      (soLer?'<div class="tu-acoes"><button type="button" class="btn-light" onclick="imprimirTermosUsoSistema()">Imprimir / PDF</button><button type="button" class="btn-main" onclick="fecharTermosUsoSistema()">Fechar</button></div>':
+      '<label class="tu-check"><input type="checkbox" id="tuAceite"> <span>Li e aceito os Termos de Uso e de Tratamento de Dados, e declaro que posso representar a clínica.</span></label>'+
+      '<div id="tuMsg" class="msg"></div>'+
+      '<div class="tu-acoes"><button type="button" class="btn-light" onclick="imprimirTermosUsoSistema()">Imprimir / PDF</button><button type="button" class="btn-light" onclick="sairSistema()">Sair</button><button type="button" class="btn-main" id="tuAceitar" onclick="aceitarTermosUsoSistema()">Aceitar e continuar</button></div>')+
+      '</div>';
+    m.style.display="flex";
+  }
+  window.verTermosUsoSistema=function(){ mostrar(true); };
+  window.fecharTermosUsoSistema=function(){ var m=el("termosUsoModal"); if(m) m.style.display="none"; aberto=false; };
+  window.imprimirTermosUsoSistema=function(){
+    var w=window.open("","_blank"); if(!w) return;
+    w.document.write('<html><head><meta charset="utf-8"><title>Termos de Uso — Gestão Estética Pro</title><style>body{font-family:Arial,sans-serif;max-width:760px;margin:30px auto;line-height:1.5;color:#222}h2{font-size:20px}h3{font-size:15px;margin-top:18px}</style></head><body>'+TEXTO+'</body></html>');
+    w.document.close(); setTimeout(function(){ try{ w.print(); }catch(e){} },300);
+  };
+  window.aceitarTermosUsoSistema=async function(){
+    var cb=el("tuAceite"), msg=el("tuMsg"), bt=el("tuAceitar");
+    if(!cb || !cb.checked){ if(msg) msg.innerText="Marque \"Li e aceito\" para continuar."; return; }
+    var c=online();
+    var u={}; try{ u=usuarioAtualSistema()||{}; }catch(e){}
+    if(bt){ bt.disabled=true; bt.textContent="Registrando..."; }
+    var registrado=false;
+    if(c){
+      try{
+        var s=await c.db.auth.getSession(); var user=s&&s.data&&s.data.session&&s.data.session.user||{};
+        var r=await consultaOnlineComTempoSistema(c.db.from("terms_acceptances").insert({
+          clinic_id:c.o.clinicId, user_id:user.id||null, user_email:user.email||u.email||"", user_name:u.nome||"",
+          version:VERSAO, user_agent:String(navigator.userAgent||"").slice(0,300)
+        }),"Registro do aceite",20);
+        registrado=!r.error;
+        if(r.error) console.warn("Aceite dos termos:",r.error.message);
+      }catch(e){ console.warn("Aceite dos termos:",e); }
+    }
+    if(!registrado){
+      if(bt){ bt.disabled=false; bt.textContent="Aceitar e continuar"; }
+      if(msg) msg.innerText="Não foi possível registrar o aceite agora. Confira a internet e tente de novo.";
+      return;
+    }
+    try{ localStorage.setItem(chaveLocal(c.o.clinicId),"ok"); }catch(e){}
+    window.fecharTermosUsoSistema();
+  };
+
+  /* link para reler em Configurações → Plano */
+  function linkNoPlano(){
+    try{
+      var p=el("painelPlanoAssinaturaSistema"); if(!p || el("lnkTermosUso")) return;
+      var a=document.createElement("button"); a.type="button"; a.id="lnkTermosUso"; a.className="btn-light"; a.style.marginTop="10px";
+      a.textContent="📄 Termos de uso e tratamento de dados"; a.onclick=function(){ window.verTermosUsoSistema(); };
+      p.appendChild(a);
+    }catch(e){}
+  }
+  setTimeout(linkNoPlano,2000);
+  var baseTroca=window.trocarAbaConfigSistema;
+  if(typeof baseTroca==="function"){ window.trocarAbaConfigSistema=function(a){ var r=baseTroca.apply(this,arguments); if(a==="plano") setTimeout(linkNoPlano,60); return r; }; }
+
+  var css=document.createElement("style");
+  css.textContent=
+    ".tu-modal{position:fixed;inset:0;background:rgba(0,0,0,.55);display:none;align-items:center;justify-content:center;z-index:100000;padding:14px}"+
+    ".tu-card{background:#fff;color:#2f2622;border-radius:18px;max-width:760px;width:100%;max-height:92vh;display:flex;flex-direction:column;padding:18px 20px;box-shadow:0 20px 60px rgba(0,0,0,.3)}"+
+    ".tu-texto{overflow:auto;flex:1;padding-right:6px;font-size:14.5px;line-height:1.5}.tu-texto h2{font-size:19px;margin:0 0 4px}.tu-texto h3{font-size:15px;margin:16px 0 4px}.tu-texto p,.tu-texto li{margin:0 0 7px}.tu-versao{opacity:.65;font-size:13px}"+
+    ".tu-check{display:flex;gap:10px;align-items:flex-start;margin:12px 0 6px;font-size:14.5px;font-weight:600}.tu-check input{width:20px;height:20px;margin-top:2px}"+
+    ".tu-acoes{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap;margin-top:8px}";
+  document.head.appendChild(css);
+
+  setTimeout(function(){ window.conferirTermosUsoSistema(); },4000);
+  setInterval(function(){ if(!document.hidden) window.conferirTermosUsoSistema(); },60000);
+  var baseAbrir=window.abrirTela;
+  if(typeof baseAbrir==="function"){
+    window.abrirTela=function(id){ var r=baseAbrir.apply(this,arguments); setTimeout(function(){ window.conferirTermosUsoSistema(); },200); return r; };
+    try{ abrirTela=window.abrirTela; }catch(e){}
+  }
 })();
 
 </script>

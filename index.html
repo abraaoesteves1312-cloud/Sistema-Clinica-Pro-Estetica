@@ -21109,7 +21109,7 @@ document.addEventListener("DOMContentLoaded",function(){
 <script>
 /* v25: proteção contra dois aparelhos marcarem o mesmo horário + versão no menu */
 (function(){
-  var VERSAO_TELA="v30";
+  var VERSAO_TELA="v31";
   var DATA_VERSAO="21/12/2026";
 
   /* ---------- Versão no menu ---------- */
@@ -21913,6 +21913,271 @@ document.addEventListener("DOMContentLoaded",function(){
     window.abrirTela=function(id){ var r=baseAbrir.apply(this,arguments); if(id==="estoque") setTimeout(function(){ try{ window.limparRepetidosEstoqueSistema(); }catch(e){} },120); return r; };
     try{ abrirTela=window.abrirTela; }catch(e){}
   }
+})();
+
+</script>
+<script>
+/* v31: atualização automática entre aparelhos + estoque protegido
+   - A cada 2 minutos e sempre que o aplicativo volta para a tela, busca no online o que os outros aparelhos fizeram
+     (pacientes, prontuário, agenda, estoque e financeiro; fotos continuam ao abrir, por serem pesadas).
+   - Durante a busca nada é redesenhado; depois só a tela que está aberta é atualizada, e só se a pessoa não estiver digitando.
+     Assim não se perde o que está sendo preenchido.
+   - Se este aparelho salvou algo nos últimos segundos, espera o envio terminar antes de buscar (não grava dado velho por cima).
+   - Antes de dar baixa ou entrada no estoque, confere a quantidade atual no online. */
+(function(){
+  function el(id){ return document.getElementById(id); }
+  var INTERVALO=120000, ESPERA_APOS_SALVAR=15000;
+  var ultimoSalvar={}, ultimoSalvarQualquer=0, rodando=false, ultimaAtualizacao=0, ultimaFalha="";
+
+  /* marca quando este aparelho salvou algo */
+  var baseSync=window.sincronizarModuloAposSalvarSistema;
+  if(typeof baseSync==="function"){
+    window.sincronizarModuloAposSalvarSistema=function(modulo){
+      var t=Date.now(); ultimoSalvar[modulo]=t; ultimoSalvarQualquer=t;
+      return baseSync.apply(this,arguments);
+    };
+    try{ sincronizarModuloAposSalvarSistema=window.sincronizarModuloAposSalvarSistema; }catch(e){}
+  }
+
+  function onlineLigado(){ try{ var o=configOnlineSistema(); return !!(o && o.ativo && o.clinicId && clienteSupabaseSistema()); }catch(e){ return false; } }
+  function comTempo(p,ms){ return Promise.race([p,new Promise(function(r){ setTimeout(function(){ r("tempo"); },ms); })]); }
+
+  /* ---------- Pendências (o que foi salvo neste aparelho e ainda não chegou ao online) ---------- */
+  var CHAVE_MOD={pacientes:"pacientes",anamnese:"prontuario",autorizacoes:"prontuario",evolucao:"prontuario",procedimentosProntuario:"prontuario",
+    agenda:"agenda",estoque:"estoque",comprasEstoque:"estoque",estoqueHistorico:"estoque",financeiroPro:"financeiro",cobrancasProntuario:"financeiro",fotos:"fotos"};
+  var ENVIAR={pacientes:"sincronizarPacientesOnlineSistema",prontuario:"enviarProntuarioOnlineSistema",agenda:"enviarAgendaOnlineSistema",
+    estoque:"enviarEstoqueOnlineSistema",financeiro:"enviarFinanceiroOnlineSistema",fotos:"enviarFotosOnlineSistema"};
+  var baixando=0, falhasSeguidas={};
+  function escopo(){ try{ return escopoClinicaAtualSistema()||"geral"; }catch(e){ return "geral"; } }
+  var setOrig=localStorage.setItem.bind(localStorage), getOrig=localStorage.getItem.bind(localStorage);
+  function lerPend(){ try{ return JSON.parse(getOrig("gepV2_syncPend_"+escopo())||"{}")||{}; }catch(e){ return {}; } }
+  function gravarPend(o){ try{ setOrig("gepV2_syncPend_"+escopo(),JSON.stringify(o)); }catch(e){} }
+  function marcar(mod){ var o=lerPend(); o[mod]=Date.now(); gravarPend(o); }
+  function limpar(mod,desde){ var o=lerPend(); if(o[mod] && o[mod]<=desde){ delete o[mod]; gravarPend(o); } }
+  window.pendenciasOnlineSistema=function(){ return Object.keys(lerPend()); };
+  try{
+    localStorage.setItem=function(k,v){
+      try{
+        if(!baixando && typeof k==="string" && k.indexOf("gepV2_clinic_")===0){
+          var m=k.match(/_([A-Za-z]+)$/); var mod=m?CHAVE_MOD[m[1]]:null;
+          if(mod && getOrig(k)!==v) marcar(mod);
+        }
+      }catch(e){}
+      return setOrig(k,v);
+    };
+  }catch(e){ console.warn("Pendências: não foi possível acompanhar o armazenamento",e); }
+
+  /* conta falhas de envio */
+  var envios=0, falhasEnvio=0, falhasDados=0;
+  function erroDeRede(e){ var m=String((e&&(e.message||e.error_description||e.details))||e||""); return !navigator.onLine || /fetch|network|rede|timeout|demorou|ERR_|Load failed|conex/i.test(m); }
+  var baseUpsert=window.upsertOnlineSistema;
+  if(typeof baseUpsert==="function"){
+    window.upsertOnlineSistema=async function(){
+      envios++;
+      try{ return await baseUpsert.apply(this,arguments); }catch(e){ falhasEnvio++; if(!erroDeRede(e)) falhasDados++; throw e; }
+    };
+    try{ upsertOnlineSistema=window.upsertOnlineSistema; }catch(e){}
+  }
+  /* cada envio que dá certo tira a pendência daquela parte */
+  Object.keys(ENVIAR).forEach(function(mod){
+    var nome=ENVIAR[mod], base=window[nome]; if(typeof base!=="function") return;
+    window[nome]=async function(){
+      var inicio=Date.now(), e0=envios, f0=falhasEnvio, d0=falhasDados, erro=false, r;
+      try{ r=await base.apply(this,arguments); }catch(e){ erro=true; throw e; }
+      finally{
+        if(!erro && envios>e0 && falhasEnvio===f0){ limpar(mod,inicio); falhasSeguidas[mod]=0; }
+        else if(falhasDados>d0){ falhasSeguidas[mod]=(falhasSeguidas[mod]||0)+1; } /* sem internet não conta: espera a internet voltar */
+        mostrarIndicador();
+      }
+      return r;
+    };
+  });
+  /* downloads não contam como alteração deste aparelho */
+  ["baixarPacientesOnlineSistema","baixarProntuarioOnlineSistema","baixarFotosOnlineSistema","baixarAgendaOnlineSistema","baixarEstoqueOnlineSistema","baixarFinanceiroOnlineSistema"].forEach(function(nome){
+    var base=window[nome]; if(typeof base!=="function") return;
+    window[nome]=async function(){
+      var mod={baixarPacientesOnlineSistema:"pacientes",baixarProntuarioOnlineSistema:"prontuario",baixarFotosOnlineSistema:"fotos",baixarAgendaOnlineSistema:"agenda",baixarEstoqueOnlineSistema:"estoque",baixarFinanceiroOnlineSistema:"financeiro"}[nome];
+      /* se o envio falhou 3 vezes com internet (algum registro com problema), deixa baixar para não ficar sem receber os dos outros */
+      if(lerPend()[mod] && (falhasSeguidas[mod]||0)<3){ console.info("Baixa de "+mod+" adiada: há alterações deste aparelho para enviar antes."); return true; }
+      baixando++;
+      try{ return await base.apply(this,arguments); } finally{ baixando--; }
+    };
+  });
+
+  async function sessaoOk(){
+    try{ if(!onlineLigado()) return false; var s=await comTempo(clienteSupabaseSistema().auth.getSession(),6000); return !!(s && s!=="tempo" && s.data && s.data.session); }catch(e){ return false; }
+  }
+  /* envia tudo que ficou pendente; devolve true se não sobrou nada */
+  var enviando=false;
+  window.enviarPendenciasSistema=async function(){
+    var pend=Object.keys(lerPend()); if(!pend.length) return true;
+    if(enviando) return false;
+    if(!(await sessaoOk())) return false;
+    enviando=true; mostrarIndicador();
+    try{
+      for(var i=0;i<pend.length;i++){
+        var fn=window[ENVIAR[pend[i]]]; if(typeof fn!=="function") continue;
+        try{ await comTempo(fn(),60000); }catch(e){}
+      }
+    }finally{ enviando=false; mostrarIndicador(); }
+    return !Object.keys(lerPend()).length;
+  };
+  /* ao entrar no sistema: envia o pendente ANTES de baixar */
+  var baseEntrar=window.sincronizarAoEntrarSistema;
+  if(typeof baseEntrar==="function"){
+    window.sincronizarAoEntrarSistema=async function(){
+      try{ await window.enviarPendenciasSistema(); }catch(e){}
+      return baseEntrar.apply(this,arguments);
+    };
+  }
+  window.addEventListener("online",function(){ setTimeout(function(){ window.atualizarDoOnlineSistema(true); },1500); });
+  window.addEventListener("offline",function(){ ultimaFalha="Sem conexão"; mostrarIndicador(); });
+
+  /* Silencia os redesenhos enquanto baixa */
+  var NOMES=["atualizarTudo","renderFinanceiroPro","renderCobrancasProntuario","renderEstoquePro","atualizarListas","renderHorariosSeguro","renderProntuarioProfissional","renderInicioSistema"];
+  var profundidade=0, orig={}, inicioSil=0;
+  async function silencioso(fn){
+    if(profundidade===0){
+      orig={}; inicioSil=Date.now();
+      NOMES.forEach(function(n){ if(typeof window[n]==="function"){ orig[n]=window[n]; window[n]=function(){}; } });
+    }
+    profundidade++;
+    try{ return await fn(); }
+    finally{
+      profundidade--;
+      if(profundidade===0){
+        Object.keys(orig).forEach(function(n){ window[n]=orig[n]; });
+        /* se a pessoa salvou algo enquanto baixava, redesenha tudo como seria normal */
+        if(ultimoSalvarQualquer>=inicioSil){ try{ window.atualizarTudo(); }catch(e){} }
+      }
+    }
+  }
+
+  function digitando(){
+    var a=document.activeElement;
+    if(!a) return false;
+    var t=(a.tagName||"").toUpperCase();
+    return t==="INPUT"||t==="TEXTAREA"||t==="SELECT"||a.isContentEditable;
+  }
+  function redesenharTelaAberta(){
+    if(digitando()) return;
+    var s=document.querySelector(".screen.active"); var id=s?s.id:"";
+    try{
+      if(id==="dashboard"){ window.renderInicioSistema && window.renderInicioSistema(); try{ atualizarDash(); }catch(e){} }
+      else if(id==="agenda"){ try{ renderCalendarioAgenda(); }catch(e){} try{ window.renderHorariosSeguro(); }catch(e){} }
+      else if(id==="estoque"){ try{ window.renderEstoquePro(); }catch(e){} }
+      else if(id==="financeiro"){ try{ window.renderFinanceiroPro(); }catch(e){} }
+      else if(id==="pacientes"){ try{ window.atualizarListas(); }catch(e){} }
+      /* Central do paciente, anamnese, termos, Mapa Botox e configurações não são redesenhados sozinhos (são telas de preencher). */
+    }catch(e){}
+  }
+
+  var ETAPAS=[
+    ["pacientes","baixarPacientesOnlineSistema"],
+    ["prontuario","baixarProntuarioOnlineSistema"],
+    ["agenda","baixarAgendaOnlineSistema"],
+    ["estoque","baixarEstoqueOnlineSistema"],
+    ["financeiro","baixarFinanceiroOnlineSistema"]
+  ];
+
+  window.atualizarDoOnlineSistema=async function(manual){
+    if(rodando) return false;
+    if(!onlineLigado()){ mostrarIndicador(); return false; }
+    if(!manual && document.hidden) return false;
+    if(Date.now()-ultimoSalvarQualquer<ESPERA_APOS_SALVAR){ setTimeout(function(){ window.atualizarDoOnlineSistema(false); },ESPERA_APOS_SALVAR); return false; }
+    rodando=true; mostrarIndicador();
+    var falhou=false;
+    try{
+      var db=clienteSupabaseSistema(); var s=await comTempo(db.auth.getSession(),6000);
+      if(!s || s==="tempo" || !s.data || !s.data.session){ falhou=true; return false; }
+      if(!(await window.enviarPendenciasSistema())) falhou=true;
+      await silencioso(async function(){
+        for(var i=0;i<ETAPAS.length;i++){
+          var mod=ETAPAS[i][0], fn=window[ETAPAS[i][1]];
+          if(typeof fn!=="function") continue;
+          if(Date.now()-(ultimoSalvar[mod]||0)<ESPERA_APOS_SALVAR) continue; /* acabou de salvar isto aqui: o deste aparelho é o mais novo */
+          try{ var r=await comTempo(fn(),25000); if(r===false||r==="tempo") falhou=true; }catch(e){ falhou=true; }
+        }
+      });
+      ultimaAtualizacao=Date.now();
+      redesenharTelaAberta();
+      return true;
+    }catch(e){ falhou=true; console.warn("Atualização automática:",e); return false; }
+    finally{ rodando=false; ultimaFalha=falhou?"Sem conexão":""; mostrarIndicador(); }
+  };
+
+  /* Indicador no topo */
+  function texto(){
+    if(!onlineLigado()) return "";
+    var np=0; try{ np=Object.keys(lerPend()).length; }catch(e){}
+    if(enviando) return "⏫ Enviando o que ficou pendente...";
+    if(np && (ultimaFalha || !navigator.onLine)) return "⏳ "+np+" parte(s) pendente(s) — envia quando a internet voltar";
+    if(rodando) return "🔄 Atualizando...";
+    if(!ultimaAtualizacao) return ultimaFalha?"⚠️ Sem conexão · tentar":"🔄 Atualizar";
+    var min=Math.floor((Date.now()-ultimaAtualizacao)/60000);
+    return (ultimaFalha?"⚠️ ":"🔄 ")+(min<1?"Atualizado agora":"Atualizado há "+min+" min");
+  }
+  function mostrarIndicador(){
+    try{
+      var t=texto();
+      var b=el("indicadorSyncSistema");
+      if(!t){ if(b) b.remove(); return; }
+      if(!b){
+        var top=document.querySelector(".topbar"); if(!top) return;
+        var dir=top.children[1]||top;
+        b=document.createElement("button"); b.id="indicadorSyncSistema"; b.type="button"; b.className="btn-light btn-sync-sistema";
+        b.title="Busca agora o que foi feito nos outros aparelhos";
+        b.onclick=function(){ window.atualizarDoOnlineSistema(true); };
+        var ajuda=el("btnAjudaTela");
+        if(ajuda && ajuda.parentNode===dir) dir.insertBefore(b,ajuda.nextSibling); else dir.insertBefore(b,dir.firstChild);
+      }
+      b.textContent=t; b.disabled=rodando;
+    }catch(e){}
+  }
+  var css=document.createElement("style");
+  css.textContent=".btn-sync-sistema{white-space:nowrap;font-size:13px;opacity:.85}.btn-sync-sistema:disabled{opacity:.6}";
+  document.head.appendChild(css);
+
+  setInterval(function(){ window.atualizarDoOnlineSistema(false); },INTERVALO);
+  setInterval(mostrarIndicador,30000);
+  document.addEventListener("visibilitychange",function(){
+    if(!document.hidden && Date.now()-ultimaAtualizacao>20000) setTimeout(function(){ window.atualizarDoOnlineSistema(false); },800);
+  });
+  window.addEventListener("focus",function(){ if(Date.now()-ultimaAtualizacao>60000) window.atualizarDoOnlineSistema(false); });
+  /* a primeira atualização acontece ao entrar (já existente); aqui só marca o relógio quando a baixa de entrada termina */
+  setTimeout(function(){ if(!ultimaAtualizacao) window.atualizarDoOnlineSistema(false); },45000);
+  setTimeout(mostrarIndicador,2000);
+
+  /* ---------- Estoque protegido: confere o online antes de mexer na quantidade ---------- */
+  async function estoqueFresco(){
+    if(!onlineLigado()) return;
+    if(Date.now()-(ultimoSalvar.estoque||0)<ESPERA_APOS_SALVAR) return; /* o deste aparelho é o mais novo */
+    try{ if(lerPend().estoque) await window.enviarPendenciasSistema(); }catch(e){}
+    var fn=window.baixarEstoqueOnlineSistema; if(typeof fn!=="function") return;
+    try{ await silencioso(function(){ return comTempo(fn(),6000); }); }catch(e){}
+  }
+  window.estoqueFrescoSistema=estoqueFresco;
+  var ocupado=false;
+  function proteger(nome){
+    var base=window[nome]; if(typeof base!=="function") return;
+    var novo=function(){
+      var self=this, args=arguments;
+      if(ocupado) return;
+      ocupado=true;
+      var b=null; try{ b=document.activeElement && document.activeElement.tagName==="BUTTON" ? document.activeElement : null; }catch(e){}
+      var txt=b?b.textContent:""; if(b){ b.disabled=true; b.textContent="Conferindo estoque..."; }
+      estoqueFresco().catch(function(){}).then(function(){
+        ocupado=false; if(b){ b.disabled=false; b.textContent=txt; }
+        try{ base.apply(self,args); }catch(e){ console.error(e); alert("Não foi possível salvar: "+(e&&e.message?e.message:e)); }
+      });
+    };
+    window[nome]=novo;
+  }
+  ["salvarEvolucaoProntuario","registrarCompraEstoquePro","registrarUsoEstoquePro","salvarItemEstoquePro"].forEach(proteger);
+  try{ salvarEvolucaoProntuario=window.salvarEvolucaoProntuario; }catch(e){}
+  try{ registrarCompraEstoquePro=window.registrarCompraEstoquePro; }catch(e){}
+  try{ registrarUsoEstoquePro=window.registrarUsoEstoquePro; }catch(e){}
+  try{ salvarItemEstoquePro=window.salvarItemEstoquePro; }catch(e){}
 })();
 
 </script>

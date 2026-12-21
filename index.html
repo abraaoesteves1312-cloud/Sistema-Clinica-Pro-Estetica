@@ -21109,7 +21109,7 @@ document.addEventListener("DOMContentLoaded",function(){
 <script>
 /* v25: proteção contra dois aparelhos marcarem o mesmo horário + versão no menu */
 (function(){
-  var VERSAO_TELA="v29";
+  var VERSAO_TELA="v30";
   var DATA_VERSAO="21/12/2026";
 
   /* ---------- Versão no menu ---------- */
@@ -21214,7 +21214,8 @@ document.addEventListener("DOMContentLoaded",function(){
   function nomeClinicaSuporte(){
     var n=""; try{ n=(document.getElementById("clinicaLogada")||{}).innerText||""; }catch(e){}
     if(!n || /cl[ií]nica logada/i.test(n)){ try{ n=configSistemaSeguro().clinica||""; }catch(e){} }
-    return String(n||"").trim();
+    n=String(n||"").split(/\s+[—–-]\s+/)[0]; /* tira o " — nome do usuário" que vem junto */
+    return n.trim();
   }
   window.falarComSuporteSistema=function(assunto){
     var c=nomeClinicaSuporte();
@@ -21823,6 +21824,95 @@ document.addEventListener("DOMContentLoaded",function(){
     ".pag-linha{display:flex;justify-content:space-between;padding:7px 0;border-bottom:1px solid rgba(0,0,0,.07);font-size:15px}"+
     ".pag-pix{margin:12px 0;padding:10px 12px;border-radius:12px;background:#f6f1e8}.pag-chave{display:flex;gap:8px;align-items:center;margin-top:4px}.pag-chave code{flex:1;font-size:15px;word-break:break-all}";
   document.head.appendChild(css);
+})();
+
+</script>
+<script>
+/* v30: Estoque sem materiais repetidos.
+   Causa: cada aparelho criava a lista base de materiais com códigos diferentes; ao juntar com o online, ficava tudo em dobro.
+   1) A lista base passa a usar sempre o mesmo código para o mesmo material (os aparelhos não duplicam mais).
+   2) Repetidos VAZIOS (quantidade 0, sem compra, sem uso, sem lote/validade/custo/mínimo) são retirados, ficando o que tem dados.
+      Nada com quantidade, compra ou histórico é apagado. */
+(function(){
+  function norm(n){ try{ return normalizarNomeEstoqueBase(n); }catch(e){ return String(n||"").trim().toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/\s+/g," "); } }
+  function slug(n){ return norm(n).replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,""); }
+  function lista(k){ try{ var v=get(k); return Array.isArray(v)?v:[]; }catch(e){ return []; } }
+
+  /* 1) Lista base com código fixo */
+  var baseImportar=window.importarEstoqueBaseClinica;
+  if(typeof baseImportar==="function"){
+    window.importarEstoqueBaseClinica=function(manual){
+      var l=lista("estoque");
+      var existentes=new Set(l.map(function(x){ return norm(x.nome); }));
+      var add=0;
+      try{
+        estoqueBaseClinicaEstetica.forEach(function(r){
+          var classe=r[0], nome=r[1], un=r[2];
+          if(existentes.has(norm(nome))) return;
+          l.push({id:"base-"+slug(nome),nome:nome,classe:classe,lote:"",validade:"",un:un,qtd:0,min:0,custo:0});
+          existentes.add(norm(nome)); add++;
+        });
+      }catch(e){}
+      if(add) set("estoque",l);
+      /* a função original só organiza classes/unidades (não acha mais nada para acrescentar) e mostra o aviso */
+      var r=baseImportar.apply(this,arguments);
+      if(manual && add===0){}
+      return add||r;
+    };
+    try{ importarEstoqueBaseClinica=window.importarEstoqueBaseClinica; }catch(e){}
+  }
+
+  /* 2) Limpeza dos repetidos vazios */
+  function referenciados(){
+    var ids=new Set();
+    lista("comprasEstoque").forEach(function(c){ if(c.itemId!=null) ids.add(String(c.itemId)); });
+    lista("estoqueHistorico").forEach(function(m){ if(m.itemId!=null) ids.add(String(m.itemId)); });
+    lista("evolucao").forEach(function(e){ (Array.isArray(e.materiais)?e.materiais:[]).forEach(function(m){ if(m && m.itemId!=null) ids.add(String(m.itemId)); }); });
+    lista("estoqueExtras").forEach(function(x){ if(x && x.id!=null) ids.add(String(x.id)); });
+    return ids;
+  }
+  function vazio(it,refs){
+    return Number(it.qtd||0)===0 && Number(it.min||0)===0 && Number(it.custo||0)===0 && !String(it.lote||"").trim() && !String(it.validade||"").trim() && !refs.has(String(it.id));
+  }
+  function pontos(it,refs){
+    return (Number(it.qtd||0)>0?1000:0)+(refs.has(String(it.id))?500:0)+(Number(it.min||0)>0?50:0)+(String(it.validade||it.lote||"").trim()?20:0)+(String(it.id).indexOf("base-")===0?5:0);
+  }
+  window.limparRepetidosEstoqueSistema=function(){
+    var l=lista("estoque"); if(l.length<2) return 0;
+    var refs=referenciados();
+    var grupos={};
+    l.forEach(function(it){ var k=norm(it.nome); if(!k) return; (grupos[k]=grupos[k]||[]).push(it); });
+    var remover=[];
+    Object.keys(grupos).forEach(function(k){
+      var g=grupos[k]; if(g.length<2) return;
+      g.sort(function(a,b){ return pontos(b,refs)-pontos(a,refs); });
+      g.slice(1).forEach(function(it){ if(vazio(it,refs)) remover.push(String(it.id)); });
+    });
+    if(!remover.length) return 0;
+    var fora=new Set(remover);
+    set("estoque",l.filter(function(it){ return !fora.has(String(it.id)); }));
+    remover.forEach(function(id){ try{ excluirOnlinePorLocalIdSistema("inventory_items",id); }catch(e){} });
+    try{ renderEstoquePro(); }catch(e){}
+    try{ atualizarListas(); }catch(e){}
+    console.info("Estoque: "+remover.length+" material(is) repetido(s) e vazio(s) retirado(s).");
+    return remover.length;
+  };
+
+  var baseBaixar=window.baixarEstoqueOnlineSistema;
+  if(typeof baseBaixar==="function"){
+    window.baixarEstoqueOnlineSistema=async function(){
+      var r=await baseBaixar.apply(this,arguments);
+      try{ window.limparRepetidosEstoqueSistema(); }catch(e){ console.warn("Limpeza estoque:",e); }
+      return r;
+    };
+    try{ baixarEstoqueOnlineSistema=window.baixarEstoqueOnlineSistema; }catch(e){}
+  }
+  setTimeout(function(){ try{ window.limparRepetidosEstoqueSistema(); }catch(e){} },2500);
+  var baseAbrir=window.abrirTela;
+  if(typeof baseAbrir==="function"){
+    window.abrirTela=function(id){ var r=baseAbrir.apply(this,arguments); if(id==="estoque") setTimeout(function(){ try{ window.limparRepetidosEstoqueSistema(); }catch(e){} },120); return r; };
+    try{ abrirTela=window.abrirTela; }catch(e){}
+  }
 })();
 
 </script>

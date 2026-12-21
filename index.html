@@ -21109,7 +21109,7 @@ document.addEventListener("DOMContentLoaded",function(){
 <script>
 /* v25: proteção contra dois aparelhos marcarem o mesmo horário + versão no menu */
 (function(){
-  var VERSAO_TELA="v33";
+  var VERSAO_TELA="v34";
   var DATA_VERSAO="21/12/2026";
 
   /* ---------- Versão no menu ---------- */
@@ -21898,11 +21898,70 @@ document.addEventListener("DOMContentLoaded",function(){
     return remover.length;
   };
 
+
+  /* 3) v34: envio leve do estoque — manda só o que mudou desde o último envio (antes mandava a lista inteira a cada alteração) */
+  function escopoEst(){ try{ return escopoClinicaAtualSistema()||"geral"; }catch(e){ return "geral"; } }
+  function chaveHash(){ return "gepV2_syncPend_hashEst_"+escopoEst(); } /* o prefixo syncPend_ não conta como alteração de dados */
+  function lerHash(){ try{ var o=JSON.parse(localStorage.getItem(chaveHash())||"{}")||{}; o.i=o.i||{}; o.c=o.c||{}; o.m=o.m||{}; o.oid=o.oid||{}; return o; }catch(e){ return {i:{},c:{},m:{},oid:{}}; } }
+  function gravarHash(o){ try{ localStorage.setItem(chaveHash(),JSON.stringify(o)); }catch(e){} }
+  function h(obj){ var t=JSON.stringify(obj)||""; var x=5381; for(var i=0;i<t.length;i++){ x=((x<<5)+x+t.charCodeAt(i))|0; } return String(x)+":"+t.length; }
+  window.marcarEstoqueComoEnviadoSistema=function(){
+    var o=lerHash();
+    lista("estoque").forEach(function(it){ o.i[String(it.id)]=h(it); });
+    lista("comprasEstoque").forEach(function(c){ o.c[String(c.id)]=h(c); });
+    lista("estoqueHistorico").forEach(function(m){ o.m[String(m.id)]=h(m); });
+    gravarHash(o);
+  };
+  if(typeof window.enviarEstoqueOnlineSistema==="function"){
+    window.enviarEstoqueOnlineSistema=async function(){
+      var msg=document.getElementById("onlineStatusSistema");
+      try{ salvarConfigOnlineRapidoSistema(); }catch(e){}
+      var online=configOnlineSistema(); var db=clienteSupabaseSistema();
+      if(!online.ativo || !db || !online.clinicId){ if(msg) msg.innerText="Configure e ative a conexão online antes de enviar estoque."; return; }
+      var sessao=await db.auth.getSession();
+      if(!sessao.data.session){ if(msg) msg.innerText="Entre no acesso online antes de enviar estoque."; return; }
+      var o=lerHash();
+      var itens=lista("estoque"), compras=lista("comprasEstoque"), movs=lista("estoqueHistorico");
+      var itensMud=itens.filter(function(it){ return o.i[String(it.id)]!==h(it); });
+      var comprasMud=compras.filter(function(c){ return o.c[String(c.id)]!==h(c); });
+      var movsMud=movs.filter(function(m){ return o.m[String(m.id)]!==h(m); });
+      var total=itensMud.length+comprasMud.length+movsMud.length;
+      if(!total){ if(msg) msg.innerText="Estoque já está igual ao online."; return; }
+      if(msg) msg.innerText="Enviando "+total+" alteração(ões) do estoque...";
+      var ok=0, falhas=0, ultimoErro="";
+      async function idOnline(localId){
+        localId=String(localId||""); if(!localId) return null;
+        if(o.oid[localId]) return o.oid[localId];
+        var it=itens.find(function(x){ return String(x.id)===localId; }); if(!it) return null;
+        var id=await obterItemEstoqueOnlineIdSistema(it); if(id) o.oid[localId]=id; return id;
+      }
+      for(var a=0;a<itensMud.length;a++){
+        var it=itensMud[a];
+        try{ await upsertOnlineSistema("inventory_items",itemEstoqueParaOnlineSistema(it)); o.i[String(it.id)]=h(it); ok++; }
+        catch(e){ falhas++; ultimoErro=e.message||String(e); }
+      }
+      for(var b=0;b<comprasMud.length;b++){
+        var c=comprasMud[b];
+        try{ var iid=await idOnline(c.itemId); await upsertOnlineSistema("stock_purchases",compraEstoqueParaOnlineSistema(c,iid)); o.c[String(c.id)]=h(c); ok++; }
+        catch(e){ falhas++; ultimoErro=e.message||String(e); }
+      }
+      for(var d=0;d<movsMud.length;d++){
+        var m=movsMud[d];
+        try{ var iid2=await idOnline(m.itemId); var pid=m.paciente?await obterPacienteOnlineIdSistema(m.paciente):null; await upsertOnlineSistema("inventory_movements",movimentoEstoqueParaOnlineSistema(m,iid2,pid)); o.m[String(m.id)]=h(m); ok++; }
+        catch(e){ falhas++; ultimoErro=e.message||String(e); }
+      }
+      gravarHash(o);
+      if(msg) msg.innerText=falhas ? ("Estoque enviado parcialmente: "+ok+" registro(s), "+falhas+" falha(s). Último erro: "+ultimoErro) : (ok+" alteração(ões) do estoque enviadas para o online.");
+    };
+    try{ enviarEstoqueOnlineSistema=window.enviarEstoqueOnlineSistema; }catch(e){}
+  }
   var baseBaixar=window.baixarEstoqueOnlineSistema;
   if(typeof baseBaixar==="function"){
     window.baixarEstoqueOnlineSistema=async function(){
       var r=await baseBaixar.apply(this,arguments);
       try{ window.limparRepetidosEstoqueSistema(); }catch(e){ console.warn("Limpeza estoque:",e); }
+      /* o que acabou de chegar do online já está igual lá: não precisa reenviar */
+      try{ if(r!==false) window.marcarEstoqueComoEnviadoSistema(); }catch(e){}
       return r;
     };
     try{ baixarEstoqueOnlineSistema=window.baixarEstoqueOnlineSistema; }catch(e){}
@@ -22006,6 +22065,67 @@ document.addEventListener("DOMContentLoaded",function(){
     };
     try{ salvarMapaBotox=window.salvarMapaBotox; }catch(e){}
   }
+})();
+
+</script>
+<script>
+/* v34: no celular, as tabelas do Financeiro, do Estoque e das cobranças viram cartões (um embaixo do outro, sem cortar) */
+(function(){
+  var TELAS=["financeiro","estoque","prontuario","relatorios"];
+  function rotular(tab){
+    try{
+      var linhas=tab.rows; if(!linhas || !linhas.length) return;
+      var cab=null;
+      for(var i=0;i<linhas.length;i++){ if(linhas[i].querySelector("th")){ cab=linhas[i]; break; } }
+      if(!cab) return;
+      var nomes=[].map.call(cab.cells,function(c){ return (c.innerText||c.textContent||"").replace(/\s+/g," ").trim(); });
+      cab.classList.add("tc-cab");
+      for(var j=0;j<linhas.length;j++){
+        var tr=linhas[j]; if(tr===cab || tr.querySelector("th")) { if(tr!==cab) tr.classList.add("tc-cab"); continue; }
+        var col=0;
+        [].forEach.call(tr.cells,function(td){
+          var span=td.colSpan||1;
+          var nome=nomes[col]||"";
+          if(td.getAttribute("data-label")!==nome) td.setAttribute("data-label",nome);
+          if(span>1 || !nome) td.classList.add("tc-largo"); else td.classList.remove("tc-largo");
+          if(td.querySelector("button,a.btn-light,a.btn-main")) td.classList.add("tc-acoes");
+          col+=span;
+        });
+      }
+      tab.classList.add("tab-cartoes");
+    }catch(e){}
+  }
+  var agendado=null;
+  function varrer(){
+    agendado=null;
+    TELAS.forEach(function(id){
+      var t=document.getElementById(id); if(!t) return;
+      t.querySelectorAll("table").forEach(rotular);
+    });
+  }
+  function agendar(){ if(!agendado) agendado=setTimeout(varrer,120); }
+  try{
+    var obs=new MutationObserver(agendar);
+    TELAS.forEach(function(id){ var t=document.getElementById(id); if(t) obs.observe(t,{childList:true,subtree:true}); });
+  }catch(e){}
+  setTimeout(varrer,1500);
+
+  var css=document.createElement("style");
+  css.textContent=
+    "@media (max-width:720px){"+
+    ".tab-cartoes{min-width:0!important;width:100%!important;border-collapse:separate!important;border-spacing:0!important;background:transparent!important}"+
+    ".tab-cartoes thead,.tab-cartoes tr.tc-cab{display:none!important}"+
+    ".tab-cartoes tbody{display:block}"+
+    ".tab-cartoes tr{display:block!important;margin:0 0 10px!important;padding:10px 12px!important;border:1px solid rgba(0,0,0,.1)!important;border-radius:14px!important;background:rgba(255,255,255,.9)!important}"+
+    ".tab-cartoes td{display:flex!important;justify-content:space-between;align-items:flex-start;gap:12px;padding:4px 0!important;border:none!important;text-align:right!important;white-space:normal!important;min-width:0!important;width:auto!important}"+
+    ".tab-cartoes td::before{content:attr(data-label);font-weight:600;opacity:.7;text-align:left;flex:0 0 42%}"+
+    ".tab-cartoes td.tc-largo{display:block!important;text-align:left!important}"+
+    ".tab-cartoes td.tc-largo::before{display:none}"+
+    ".tab-cartoes td:empty{display:none!important}"+
+    ".tab-cartoes td.tc-acoes{justify-content:flex-end!important;flex-wrap:wrap;gap:8px;padding-top:8px!important}"+
+    ".tab-cartoes td.tc-acoes::before{display:none}"+
+    "}";
+  document.head.appendChild(css);
 })();
 
 </script>

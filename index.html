@@ -21109,7 +21109,7 @@ document.addEventListener("DOMContentLoaded",function(){
 <script>
 /* v25: proteção contra dois aparelhos marcarem o mesmo horário + versão no menu */
 (function(){
-  var VERSAO_TELA="v31";
+  var VERSAO_TELA="v32";
   var DATA_VERSAO="21/12/2026";
 
   /* ---------- Versão no menu ---------- */
@@ -21917,6 +21917,99 @@ document.addEventListener("DOMContentLoaded",function(){
 
 </script>
 <script>
+/* v32: Mapa Botox no online + mapa sempre salva
+   - Os mapas passam a ir para a tabela botox_maps (cada clínica só vê os seus) e aparecem em todos os aparelhos.
+   - O mapa do paciente é salvo mesmo sem estoque de toxina ou sem "unidades por ml"; só avisa que não deu baixa. */
+(function(){
+  function el(id){ return document.getElementById(id); }
+  function lista(){ try{ var v=get("botox"); return Array.isArray(v)?v:[]; }catch(e){ return []; } }
+
+  /* ---------- online ---------- */
+  window.enviarBotoxOnlineSistema=async function(){
+    var online=configOnlineSistema(); var db=clienteSupabaseSistema();
+    if(!online || !online.ativo || !db || !online.clinicId) return;
+    var s=await db.auth.getSession(); if(!s || !s.data || !s.data.session) return;
+    var mapas=lista(); var ok=0, falhas=0;
+    for(var i=0;i<mapas.length;i++){
+      var m=mapas[i];
+      try{
+        var pid=null; try{ pid=m.paciente ? await obterPacienteOnlineIdSistema(m.paciente) : null; }catch(e){}
+        await upsertOnlineSistema("botox_maps",{
+          clinic_id:online.clinicId, local_id:String(m.id), patient_id:pid||null, patient_name:m.paciente||"",
+          map_date:m.data||"", data:m, updated_at:new Date().toISOString()
+        });
+        ok++;
+      }catch(e){ falhas++; console.warn("Mapa Botox online:",e); }
+    }
+    return {ok:ok,falhas:falhas};
+  };
+  window.baixarBotoxOnlineSistema=async function(){
+    try{
+      var online=configOnlineSistema(); var db=clienteSupabaseSistema();
+      if(!online || !online.ativo || !db || !online.clinicId) return false;
+      var r=await consultaOnlineComTempoSistema(db.from("botox_maps").select("local_id,data").eq("clinic_id",online.clinicId),"Baixa dos mapas Botox",30);
+      if(r.error){ console.warn("Baixa Mapa Botox:",r.error.message); return false; }
+      var locais=lista(); var ids=new Set(locais.map(function(x){ return String(x.id); }));
+      var novos=0;
+      (r.data||[]).forEach(function(row){
+        var m=row.data||{}; var id=String(row.local_id||m.id||"");
+        if(!id || ids.has(id)) return;          /* o mapa não é editado depois de salvo: só acrescenta os que faltam */
+        if(m.id===undefined) m.id=row.local_id;
+        locais.push(m); ids.add(id); novos++;
+      });
+      if(novos){ set("botox",locais); try{ atualizarTudo(); }catch(e){} }
+      return true;
+    }catch(e){ console.warn("Baixa Mapa Botox:",e); return false; }
+  };
+  /* entra na baixa completa (ao abrir o aplicativo) */
+  var baseTudo=window.baixarTudoBasicoOnlineSistema;
+  if(typeof baseTudo==="function"){
+    window.baixarTudoBasicoOnlineSistema=async function(){
+      var r=await baseTudo.apply(this,arguments);
+      try{ await window.baixarBotoxOnlineSistema(); }catch(e){}
+      return r;
+    };
+    try{ baixarTudoBasicoOnlineSistema=window.baixarTudoBasicoOnlineSistema; }catch(e){}
+  }
+
+  /* ---------- o mapa sempre salva ---------- */
+  var semMl=false;
+  var baseTox=window.baixarToxinaMapaBotox;
+  if(typeof baseTox==="function"){
+    window.baixarToxinaMapaBotox=function(){
+      if(semMl) return {ok:true,aviso:"Mapa salvo. Não foi dada baixa da toxina no estoque porque as unidades por ml não foram informadas."};
+      var r; try{ r=baseTox.apply(this,arguments); }catch(e){ r={ok:false,msg:String(e&&e.message||e)}; }
+      if(r && r.ok===false) return {ok:true,aviso:"Mapa salvo. A baixa da toxina não foi feita: "+(r.msg||"verifique o estoque")+"."};
+      return r||{ok:true};
+    };
+    try{ baixarToxinaMapaBotox=window.baixarToxinaMapaBotox; }catch(e){}
+  }
+  var baseSalvar=window.salvarMapaBotox;
+  if(typeof baseSalvar==="function"){
+    window.salvarMapaBotox=function(){
+      var f=el("botUnidadesMl");
+      semMl=!!(f && !Number(String(f.value||"").replace(",",".")));
+      if(semMl) f.value="1"; /* só para passar pela conta; a baixa é pulada e o valor é limpo logo abaixo */
+      var antes=lista().length, r;
+      try{ r=baseSalvar.apply(this,arguments); }
+      finally{
+        if(semMl && f) f.value="";
+        var l=lista();
+        if(l.length>antes && semMl){ var u=l[l.length-1]; u.unidadesPorMl=""; u.mlUsado=""; set("botox",l); }
+        semMl=false;
+      }
+      if(lista().length>antes){
+        try{ window.sincronizarModuloAposSalvarSistema && window.sincronizarModuloAposSalvarSistema("botox"); }catch(e){}
+        setTimeout(function(){ try{ window.enviarPendenciasSistema && window.enviarPendenciasSistema(); }catch(e){} },1500);
+      }
+      return r;
+    };
+    try{ salvarMapaBotox=window.salvarMapaBotox; }catch(e){}
+  }
+})();
+
+</script>
+<script>
 /* v31: atualização automática entre aparelhos + estoque protegido
    - A cada 2 minutos e sempre que o aplicativo volta para a tela, busca no online o que os outros aparelhos fizeram
      (pacientes, prontuário, agenda, estoque e financeiro; fotos continuam ao abrir, por serem pesadas).
@@ -21944,9 +22037,9 @@ document.addEventListener("DOMContentLoaded",function(){
 
   /* ---------- Pendências (o que foi salvo neste aparelho e ainda não chegou ao online) ---------- */
   var CHAVE_MOD={pacientes:"pacientes",anamnese:"prontuario",autorizacoes:"prontuario",evolucao:"prontuario",procedimentosProntuario:"prontuario",
-    agenda:"agenda",estoque:"estoque",comprasEstoque:"estoque",estoqueHistorico:"estoque",financeiroPro:"financeiro",cobrancasProntuario:"financeiro",fotos:"fotos"};
+    agenda:"agenda",estoque:"estoque",comprasEstoque:"estoque",estoqueHistorico:"estoque",financeiroPro:"financeiro",cobrancasProntuario:"financeiro",fotos:"fotos",botox:"botox"};
   var ENVIAR={pacientes:"sincronizarPacientesOnlineSistema",prontuario:"enviarProntuarioOnlineSistema",agenda:"enviarAgendaOnlineSistema",
-    estoque:"enviarEstoqueOnlineSistema",financeiro:"enviarFinanceiroOnlineSistema",fotos:"enviarFotosOnlineSistema"};
+    estoque:"enviarEstoqueOnlineSistema",financeiro:"enviarFinanceiroOnlineSistema",fotos:"enviarFotosOnlineSistema",botox:"enviarBotoxOnlineSistema"};
   var baixando=0, falhasSeguidas={};
   function escopo(){ try{ return escopoClinicaAtualSistema()||"geral"; }catch(e){ return "geral"; } }
   var setOrig=localStorage.setItem.bind(localStorage), getOrig=localStorage.getItem.bind(localStorage);
@@ -21993,10 +22086,10 @@ document.addEventListener("DOMContentLoaded",function(){
     };
   });
   /* downloads não contam como alteração deste aparelho */
-  ["baixarPacientesOnlineSistema","baixarProntuarioOnlineSistema","baixarFotosOnlineSistema","baixarAgendaOnlineSistema","baixarEstoqueOnlineSistema","baixarFinanceiroOnlineSistema"].forEach(function(nome){
+  ["baixarPacientesOnlineSistema","baixarProntuarioOnlineSistema","baixarFotosOnlineSistema","baixarAgendaOnlineSistema","baixarEstoqueOnlineSistema","baixarFinanceiroOnlineSistema","baixarBotoxOnlineSistema"].forEach(function(nome){
     var base=window[nome]; if(typeof base!=="function") return;
     window[nome]=async function(){
-      var mod={baixarPacientesOnlineSistema:"pacientes",baixarProntuarioOnlineSistema:"prontuario",baixarFotosOnlineSistema:"fotos",baixarAgendaOnlineSistema:"agenda",baixarEstoqueOnlineSistema:"estoque",baixarFinanceiroOnlineSistema:"financeiro"}[nome];
+      var mod={baixarPacientesOnlineSistema:"pacientes",baixarProntuarioOnlineSistema:"prontuario",baixarFotosOnlineSistema:"fotos",baixarAgendaOnlineSistema:"agenda",baixarEstoqueOnlineSistema:"estoque",baixarFinanceiroOnlineSistema:"financeiro",baixarBotoxOnlineSistema:"botox"}[nome];
       /* se o envio falhou 3 vezes com internet (algum registro com problema), deixa baixar para não ficar sem receber os dos outros */
       if(lerPend()[mod] && (falhasSeguidas[mod]||0)<3){ console.info("Baixa de "+mod+" adiada: há alterações deste aparelho para enviar antes."); return true; }
       baixando++;
@@ -22077,7 +22170,8 @@ document.addEventListener("DOMContentLoaded",function(){
     ["prontuario","baixarProntuarioOnlineSistema"],
     ["agenda","baixarAgendaOnlineSistema"],
     ["estoque","baixarEstoqueOnlineSistema"],
-    ["financeiro","baixarFinanceiroOnlineSistema"]
+    ["financeiro","baixarFinanceiroOnlineSistema"],
+    ["botox","baixarBotoxOnlineSistema"]
   ];
 
   window.atualizarDoOnlineSistema=async function(manual){
@@ -22111,7 +22205,8 @@ document.addEventListener("DOMContentLoaded",function(){
     if(!onlineLigado()) return "";
     var np=0; try{ np=Object.keys(lerPend()).length; }catch(e){}
     if(enviando) return "⏫ Enviando o que ficou pendente...";
-    if(np && (ultimaFalha || !navigator.onLine)) return "⏳ "+np+" parte(s) pendente(s) — envia quando a internet voltar";
+    if(np && !navigator.onLine) return "⏳ "+np+" parte(s) pendente(s) — envia quando a internet voltar";
+    if(np && ultimaFalha) return "⏳ "+np+" parte(s) pendente(s) — tentando enviar";
     if(rodando) return "🔄 Atualizando...";
     if(!ultimaAtualizacao) return ultimaFalha?"⚠️ Sem conexão · tentar":"🔄 Atualizar";
     var min=Math.floor((Date.now()-ultimaAtualizacao)/60000);
@@ -22139,6 +22234,10 @@ document.addEventListener("DOMContentLoaded",function(){
   document.head.appendChild(css);
 
   setInterval(function(){ window.atualizarDoOnlineSistema(false); },INTERVALO);
+  /* com algo pendente, tenta enviar de novo a cada 30 segundos */
+  setInterval(function(){
+    try{ if(!document.hidden && navigator.onLine && Object.keys(lerPend()).length && Date.now()-ultimoSalvarQualquer>ESPERA_APOS_SALVAR){ window.enviarPendenciasSistema().then(function(ok){ if(ok){ ultimaFalha=""; } mostrarIndicador(); }); } }catch(e){}
+  },30000);
   setInterval(mostrarIndicador,30000);
   document.addEventListener("visibilitychange",function(){
     if(!document.hidden && Date.now()-ultimaAtualizacao>20000) setTimeout(function(){ window.atualizarDoOnlineSistema(false); },800);

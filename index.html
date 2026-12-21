@@ -21109,7 +21109,7 @@ document.addEventListener("DOMContentLoaded",function(){
 <script>
 /* v25: proteção contra dois aparelhos marcarem o mesmo horário + versão no menu */
 (function(){
-  var VERSAO_TELA="v28";
+  var VERSAO_TELA="v29";
   var DATA_VERSAO="21/12/2026";
 
   /* ---------- Versão no menu ---------- */
@@ -21674,6 +21674,10 @@ document.addEventListener("DOMContentLoaded",function(){
     var atual=deInput((el("adminGeralFimPeriodo")||{}).value);
     var statusAtual=(el("adminGeralStatusPlano")||{}).value||"";
     /* Se ainda está em dia, soma a partir do vencimento; se venceu ou era teste, soma a partir de hoje */
+    if(statusAtual==="active" && atual){
+      var faltam=Math.round((atual-hoje)/86400000);
+      if(faltam>20 && !confirm("⚠️ Atenção: "+nome+" já está paga até "+br(atual)+" (faltam "+faltam+" dias).\n\nSe você já clicou neste botão por este pagamento, clique em Cancelar.\n\nRecebeu mesmo OUTRO pagamento?")) return false;
+    }
     var base=(statusAtual==="active" && atual && atual>=hoje) ? atual : hoje;
     var novoFim=maisMeses(base,meses);
     var novaTol=maisDias(novoFim,DIAS_TOLERANCIA_PAGAMENTO);
@@ -21695,6 +21699,29 @@ document.addEventListener("DOMContentLoaded",function(){
     box.innerHTML='<button id="btnPagamentoRecebidoAdmin" type="button" class="btn-main" onclick="pagamentoRecebidoAdminGeralSistema()">✅ Pagamento recebido: +1 mês</button>'+
       '<small>Muda para Ativo e avança o vencimento (ou +12 meses se a cobrança for anual), com '+DIAS_TOLERANCIA_PAGAMENTO+' dias de tolerância.</small>';
     grid.insertAdjacentElement("beforebegin",box);
+  }
+
+  /* ====== 2b) Depois de salvar, a lista recarrega: mantém a mesma clínica aberta no editor com os dados novos
+     (antes o campo Plano voltava para o primeiro da lista e, se salvasse de novo, gravava o plano errado) ====== */
+  var baseCarregarAdmin=window.carregarAdminGeralSistema;
+  if(typeof baseCarregarAdmin==="function"){
+    window.carregarAdminGeralSistema=async function(){
+      var ed=el("adminGeralEditorSistema");
+      var aberto=ed && ed.style.display!=="none";
+      var id=aberto ? ((el("adminGeralClinicaId")||{}).value||"") : "";
+      var msgEl=el("adminGeralEditorStatusSistema"); var msgAntes=msgEl?msgEl.innerText:"";
+      var r=await baseCarregarAdmin.apply(this,arguments);
+      try{
+        if(id){
+          var lista=[]; try{ lista=adminGeralClinicasCacheSistema||[]; }catch(e){}
+          var idx=lista.findIndex(function(x){ return String(x.clinic_id)===String(id); });
+          if(idx>=0){ selecionarAdminGeralClinicaSistema(idx); var m2=el("adminGeralEditorStatusSistema"); if(m2 && msgAntes) m2.innerText=msgAntes; }
+          else { try{ limparEditorAdminGeralSistema(); }catch(e){} }
+        }
+      }catch(e){ console.warn("Reabrir clínica no editor:",e); }
+      return r;
+    };
+    try{ carregarAdminGeralSistema=window.carregarAdminGeralSistema; }catch(e){}
   }
 
   /* ====== 3) Resumo: quem vence, quem está em tolerância, quem está bloqueado ====== */

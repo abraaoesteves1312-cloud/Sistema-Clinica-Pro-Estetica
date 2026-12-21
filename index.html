@@ -21109,7 +21109,7 @@ document.addEventListener("DOMContentLoaded",function(){
 <script>
 /* v25: proteção contra dois aparelhos marcarem o mesmo horário + versão no menu */
 (function(){
-  var VERSAO_TELA="v27";
+  var VERSAO_TELA="v28";
   var DATA_VERSAO="21/12/2026";
 
   /* ---------- Versão no menu ---------- */
@@ -21246,7 +21246,8 @@ document.addEventListener("DOMContentLoaded",function(){
       try{
         if(carregandoProprio){
           var a=assinatura||{};
-          set("planoAvisoCache",[{status:String(a.status||"").toLowerCase(),teste:a.trial_ends_at||"",periodo:a.current_period_end||"",tolerancia:a.grace_ends_at||"",tem:!!a.id,em:new Date().toISOString()}]);
+          var pl=Array.isArray(a.commercial_plans)?a.commercial_plans[0]:a.commercial_plans; pl=pl||{};
+          set("planoAvisoCache",[{status:String(a.status||"").toLowerCase(),teste:a.trial_ends_at||"",periodo:a.current_period_end||"",tolerancia:a.grace_ends_at||"",tem:!!a.id,planoNome:pl.name||"",planoCodigo:pl.code||"",em:new Date().toISOString()}]);
         }
       }catch(e){}
       return r;
@@ -21301,7 +21302,8 @@ document.addEventListener("DOMContentLoaded",function(){
       else if(box.parentNode!==dash) dash.insertBefore(box,dash.firstChild);
       box.className="ini-plano-aviso "+aviso.nivel;
       var assunto=/teste/i.test(aviso.texto)?"Quero continuar usando depois do período de teste.":(/pendente|venceu|vence/i.test(aviso.texto)?"Quero falar sobre a mensalidade do meu plano.":"Preciso de ajuda.");
-      box.innerHTML='<span>'+aviso.texto+'</span>'+botaoSuporte(assunto,"btn-light");
+      var pagar=(aviso.nivel==="forte" && typeof window.abrirPagarMensalidadeSistema==="function")?'<button type="button" class="btn-main" onclick="abrirPagarMensalidadeSistema()">💳 Pagar mensalidade</button>':'';
+      box.innerHTML='<span>'+aviso.texto+'</span><span class="ini-plano-botoes">'+pagar+botaoSuporte(assunto,"btn-light")+'</span>';
     }catch(e){ console.warn("Aviso do plano:",e); }
   }
   window.mostrarAvisoPlanoSistema=mostrarAvisoPlano;
@@ -21319,7 +21321,7 @@ document.addEventListener("DOMContentLoaded",function(){
       var r=baseBloqueio.apply(this,arguments);
       try{
         var ac=document.querySelector("#planoBloqueioOverlaySistema .plano-bloqueio-acoes");
-        if(ac && !ac.querySelector(".btn-suporte-whats")) ac.insertAdjacentHTML("afterbegin",botaoSuporte("Meu acesso foi bloqueado e quero regularizar o plano.","btn-main"));
+        if(ac && !ac.querySelector(".btn-suporte-whats")){ ac.insertAdjacentHTML("afterbegin",botaoSuporte("Meu acesso foi bloqueado e quero regularizar o plano.","btn-main")); if(typeof window.abrirPagarMensalidadeSistema==="function") ac.insertAdjacentHTML("afterbegin",'<button type="button" class="btn-main" onclick="abrirPagarMensalidadeSistema()">💳 Pagar mensalidade</button>'); }
       }catch(e){}
       return r;
     };
@@ -21437,7 +21439,7 @@ document.addEventListener("DOMContentLoaded",function(){
     ".ajuda-card{background:#fff;color:#3b2f2a;border-radius:18px;max-width:520px;width:100%;max-height:85vh;overflow:auto;padding:22px 24px;box-shadow:0 20px 60px rgba(0,0,0,.25)}"+
     ".ajuda-card h3{margin:0 0 12px;font-size:19px}.ajuda-card ol{margin:0 0 16px;padding-left:20px}.ajuda-card li{margin:0 0 9px;line-height:1.45;font-size:15px}"+
     ".ajuda-card .btn-main{width:100%}.ajuda-suporte{margin-top:14px;font-size:14px;display:flex;align-items:center;gap:10px;flex-wrap:wrap;justify-content:center}"+
-    ".ini-plano-aviso{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}.btn-suporte-whats{white-space:nowrap}"+
+    ".ini-plano-aviso{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}.btn-suporte-whats{white-space:nowrap}.ini-plano-botoes{display:flex;gap:8px;flex-wrap:wrap}"+
     ".btn-ajuda-tela{white-space:nowrap}";
   document.head.appendChild(css);
   if(document.readyState==="loading") document.addEventListener("DOMContentLoaded",colocarBotao); else colocarBotao();
@@ -21603,6 +21605,197 @@ document.addEventListener("DOMContentLoaded",function(){
     ev.preventDefault();
     abrirNoApp(a.href);
   },true);
+})();
+
+</script>
+<script>
+/* v28: Admin geral mais prático (+1 mês, resumo de vencimentos, teste de 15 dias) e "Pagar mensalidade" para a clínica */
+(function(){
+  /* ====== CONFIGURAÇÃO DE COBRANÇA (troque aqui se mudar) ====== */
+  var PIX_CHAVE="66191756000173"; /* chave Pix (CNPJ, só números) que a clínica copia */
+  var PIX_CHAVE_MOSTRAR="CNPJ 66.191.756/0001-73";
+  var PIX_NOME="Moura & Moraes"; /* nome que aparece no Pix, para a clínica conferir */
+  var VALOR_PADRAO=99;         /* mensalidade normal */
+  var VALOR_FUNDADOR=79;       /* plano promocional das 10 primeiras */
+  var DIAS_TESTE=15, DIAS_TOLERANCIA_TESTE=3, DIAS_TOLERANCIA_PAGAMENTO=5;
+
+  function el(id){ return document.getElementById(id); }
+  function esc(t){ return String(t==null?"":t).replace(/[&<>"']/g,function(c){ return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]; }); }
+  function ymdLocal(d){ return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0"); }
+  function maisDias(base,n){ var d=new Date(base.getFullYear(),base.getMonth(),base.getDate()); d.setDate(d.getDate()+n); return d; }
+  function maisMeses(base,n){ var d=new Date(base.getFullYear(),base.getMonth(),base.getDate()); var dia=d.getDate(); d.setMonth(d.getMonth()+n); if(d.getDate()<dia) d.setDate(0); return d; }
+  function deInput(v){ if(!v) return null; var p=String(v).split("-"); if(p.length!==3) return null; return new Date(+p[0],+p[1]-1,+p[2]); }
+  function br(d){ return d ? String(d.getDate()).padStart(2,"0")+"/"+String(d.getMonth()+1).padStart(2,"0")+"/"+d.getFullYear() : "-"; }
+  function brIso(iso){ if(!iso) return "-"; var d=new Date(iso); return isNaN(d.getTime())?"-":br(d); }
+  function diasAte(iso){ if(!iso) return null; var d=new Date(iso); if(isNaN(d.getTime())) return null; var h=new Date(); return Math.round((new Date(d.getFullYear(),d.getMonth(),d.getDate())-new Date(h.getFullYear(),h.getMonth(),h.getDate()))/86400000); }
+  function moeda(v){ return "R$ "+Number(v).toFixed(2).replace(".",","); }
+
+  function valorDoPlano(nome,codigo){
+    var n=String(nome||""), c=String(codigo||"");
+    var m=n.match(/R\$\s*([\d.,]+)/);
+    if(m){ var v=parseFloat(m[1].replace(/\./g,"").replace(",",".")); if(v>0) return v; }
+    if(/fundador/i.test(n+" "+c)) return VALOR_FUNDADOR;
+    return VALOR_PADRAO;
+  }
+  window.valorMensalidadePlanoSistema=valorDoPlano;
+
+  /* ====== 0) Correção: as datas do plano eram lidas no horário de Londres (UTC) e apareciam 1 dia depois no editor.
+     Cada vez que a clínica era salva, o vencimento andava 1 dia. Agora lê no horário local. ====== */
+  window.valorDataInputPlanoSistema=function(valor){
+    if(!valor) return "";
+    var d=new Date(valor); if(isNaN(d.getTime())) return "";
+    return ymdLocal(d);
+  };
+  try{ valorDataInputPlanoSistema=window.valorDataInputPlanoSistema; }catch(e){}
+  window.dataInputOffsetAdminGeralSistema=function(dias){ return ymdLocal(maisDias(new Date(),dias)); };
+  try{ dataInputOffsetAdminGeralSistema=window.dataInputOffsetAdminGeralSistema; }catch(e){}
+
+  /* ====== 1) Nova clínica: teste de 15 dias + 3 de tolerância ====== */
+  window.prepararCadastroClinicaAdminGeralSistema=function(){
+    var hoje=new Date();
+    var put=function(id,d){ var x=el(id); if(x && (!x.value || !x.dataset.v28)){ x.value=ymdLocal(d); x.dataset.v28="1"; } };
+    put("novaClinicaInicioSistema",hoje);
+    put("novaClinicaFimTesteSistema",maisDias(hoje,DIAS_TESTE));
+    put("novaClinicaFimPeriodoSistema",maisDias(hoje,DIAS_TESTE));
+    put("novaClinicaFimToleranciaSistema",maisDias(hoje,DIAS_TESTE+DIAS_TOLERANCIA_TESTE));
+    var st=el("novaClinicaStatusSistema"); if(st && !st.dataset.pp){ st.dataset.pp="1"; st.value="trialing"; }
+    var dica=el("novaClinicaDicaPrazo");
+    if(!dica){ var g=el("novaClinicaFimToleranciaSistema"); g=g&&g.closest(".plano-admin-grid"); if(g){ dica=document.createElement("div"); dica.id="novaClinicaDicaPrazo"; dica.className="msg"; g.insertAdjacentElement("afterend",dica); } }
+    if(dica) dica.innerHTML="Padrão para clínica nova: <b>"+DIAS_TESTE+" dias de teste</b> e mais <b>"+DIAS_TOLERANCIA_TESTE+" dias de tolerância</b>. Depois disso o acesso é bloqueado sozinho.";
+  };
+  try{ prepararCadastroClinicaAdminGeralSistema=window.prepararCadastroClinicaAdminGeralSistema; }catch(e){}
+
+  /* ====== 2) Botão "Pagamento recebido: +1 mês" ====== */
+  window.pagamentoRecebidoAdminGeralSistema=async function(){
+    var nome=(el("adminGeralClinicaNome")||{}).value||"esta clínica";
+    var ciclo=(el("adminGeralCiclo")||{}).value||"monthly";
+    var meses=ciclo==="yearly"?12:1;
+    var hoje=new Date(); hoje=new Date(hoje.getFullYear(),hoje.getMonth(),hoje.getDate());
+    var atual=deInput((el("adminGeralFimPeriodo")||{}).value);
+    var statusAtual=(el("adminGeralStatusPlano")||{}).value||"";
+    /* Se ainda está em dia, soma a partir do vencimento; se venceu ou era teste, soma a partir de hoje */
+    var base=(statusAtual==="active" && atual && atual>=hoje) ? atual : hoje;
+    var novoFim=maisMeses(base,meses);
+    var novaTol=maisDias(novoFim,DIAS_TOLERANCIA_PAGAMENTO);
+    if(!confirm("Pagamento recebido de "+nome+"?\n\nVai ficar assim:\n• Situação: Ativo\n• Pago até: "+br(novoFim)+" (+"+(meses===12?"12 meses":"1 mês")+")\n• Tolerância até: "+br(novaTol)+"\n\nConfirmar?")) return false;
+    el("adminGeralStatusPlano").value="active";
+    el("adminGeralFimPeriodo").value=ymdLocal(novoFim);
+    el("adminGeralFimTolerancia").value=ymdLocal(novaTol);
+    var ok=await salvarAdminGeralPlanoSistema();
+    var m=el("adminGeralEditorStatusSistema");
+    if(ok && m) m.innerText="✅ Pagamento registrado. "+nome+" está paga até "+br(novoFim)+".";
+    return ok;
+  };
+
+  function colocarBotaoPagamento(){
+    var ed=el("adminGeralEditorSistema"); if(!ed || el("btnPagamentoRecebidoAdmin")) return;
+    var grid=ed.querySelector(".plano-admin-grid"); if(!grid) return;
+    var box=document.createElement("div");
+    box.className="admin-pag-box";
+    box.innerHTML='<button id="btnPagamentoRecebidoAdmin" type="button" class="btn-main" onclick="pagamentoRecebidoAdminGeralSistema()">✅ Pagamento recebido: +1 mês</button>'+
+      '<small>Muda para Ativo e avança o vencimento (ou +12 meses se a cobrança for anual), com '+DIAS_TOLERANCIA_PAGAMENTO+' dias de tolerância.</small>';
+    grid.insertAdjacentElement("beforebegin",box);
+  }
+
+  /* ====== 3) Resumo: quem vence, quem está em tolerância, quem está bloqueado ====== */
+  function situacao(item){
+    var st=String(item.subscription_status||"").toLowerCase();
+    var regra={}; try{ regra=avaliarAcessoPlanoComercialSistema(assinaturaAdminGeralComoPlanoSistema(item)); }catch(e){}
+    var ref = st==="trialing" ? item.trial_ends_at : item.current_period_end;
+    return {st:st, regra:regra, ref:ref, dias:diasAte(ref), tolDias:diasAte(item.grace_ends_at)};
+  }
+  function resumoAdmin(lista){
+    var host=el("adminGeralListaClinicas"); if(!host) return;
+    var box=el("adminGeralAgenda");
+    if(!box){ box=document.createElement("div"); box.id="adminGeralAgenda"; box.className="admin-agenda"; host.insertAdjacentElement("beforebegin",box); }
+    var vencendo=[], tolerancia=[], bloqueadas=[], testes=[];
+    (lista||[]).forEach(function(item,idx){
+      var s=situacao(item); var linha={item:item,idx:idx,s:s};
+      if(s.regra.bloqueado){ bloqueadas.push(linha); return; }
+      if(s.dias!==null && s.dias<0){ tolerancia.push(linha); return; }
+      if(s.st==="past_due"||s.st==="grace"){ tolerancia.push(linha); return; }
+      if(s.st==="trialing"){ testes.push(linha); return; }
+      if(s.dias!==null && s.dias<=7) vencendo.push(linha);
+    });
+    function li(l,txt){ return '<li><a href="#" onclick="selecionarAdminGeralClinicaSistema('+l.idx+');document.getElementById(\'adminGeralEditorSistema\').scrollIntoView({behavior:\'smooth\'});return false;">'+esc(l.item.clinic_name||"Clínica")+'</a> <span>'+txt+'</span></li>'; }
+    function q(d){ return d===null?"":(d<0?"venceu há "+(-d)+" dia(s)":(d===0?"hoje":(d===1?"amanhã":"em "+d+" dias"))); }
+    function bloco(tit,arr,cls,fn){ return '<div class="admin-agenda-col '+cls+'"><h5>'+tit+' <b>'+arr.length+'</b></h5>'+(arr.length?'<ul>'+arr.map(fn).join("")+'</ul>':'<p>Nenhuma.</p>')+'</div>'; }
+    box.innerHTML='<h4>💰 Cobranças</h4><div class="admin-agenda-grid">'+
+      bloco("Vencem em até 7 dias",vencendo,"vence",function(l){ return li(l,"vence "+brIso(l.s.ref)+" ("+q(l.s.dias)+") · "+moeda(valorDoPlano(l.item.plan_name,l.item.plan_code))); })+
+      bloco("Em tolerância / pendente",tolerancia,"tol",function(l){ return li(l,"bloqueia "+brIso(l.item.grace_ends_at)+(l.s.tolDias!==null&&l.s.tolDias>=0?" ("+q(l.s.tolDias)+")":"")); })+
+      bloco("Em teste",testes,"teste",function(l){ return li(l,"teste até "+brIso(l.item.trial_ends_at)+" ("+q(l.s.dias)+")"); })+
+      bloco("Bloqueadas",bloqueadas,"bloq",function(l){ return li(l,"desde "+brIso(l.item.grace_ends_at||l.s.ref)); })+
+      '</div>';
+    /* vencimento em cada linha da lista */
+    var linhas=host.querySelectorAll(".admin-geral-clinica");
+    (lista||[]).forEach(function(item,i){
+      var r=linhas[i]; if(!r || r.querySelector(".admin-venc")) return;
+      var s=situacao(item);
+      var d=document.createElement("div"); d.className="admin-venc";
+      d.innerHTML='<small>'+(s.st==="trialing"?"Teste até":"Pago até")+'</small><strong>'+brIso(s.ref)+'</strong>';
+      var b=r.querySelector("button"); if(b) r.insertBefore(d,b); else r.appendChild(d);
+    });
+  }
+  var baseRender=window.renderAdminGeralClinicasSistema;
+  if(typeof baseRender==="function"){
+    window.renderAdminGeralClinicasSistema=function(lista){ var r=baseRender.apply(this,arguments); try{ resumoAdmin(lista); colocarBotaoPagamento(); }catch(e){ console.warn("Resumo admin:",e); } return r; };
+    try{ renderAdminGeralClinicasSistema=window.renderAdminGeralClinicasSistema; }catch(e){}
+  }
+
+  /* ====== 4) "Pagar mensalidade" para a clínica ====== */
+  window.abrirPagarMensalidadeSistema=function(){
+    var c={}; try{ c=(get("planoAvisoCache")||[])[0]||{}; }catch(e){}
+    var valor=valorDoPlano(c.planoNome,c.planoCodigo);
+    var venc = c.status==="trialing" ? c.teste : c.periodo;
+    var m=el("pagarMensalidadeModal");
+    if(!m){ m=document.createElement("div"); m.id="pagarMensalidadeModal"; m.className="ajuda-modal"; document.body.appendChild(m);
+      m.addEventListener("click",function(ev){ if(ev.target===m) m.style.display="none"; }); }
+    var pix = PIX_CHAVE ?
+      '<div class="pag-pix"><small>Chave Pix'+(PIX_NOME?' · em nome de <b>'+esc(PIX_NOME)+'</b>':'')+'</small><div class="pag-chave"><code id="pagChavePix">'+esc(PIX_CHAVE_MOSTRAR||PIX_CHAVE)+'</code><button type="button" class="btn-light" onclick="copiarChavePixSistema()">📋 Copiar</button></div><div id="pagCopiado" class="msg"></div></div>' :
+      '<p>Fale com o suporte para receber os dados de pagamento.</p>';
+    m.innerHTML='<div class="ajuda-card"><h3>💳 Pagar mensalidade</h3>'+
+      '<div class="pag-linha"><span>Plano</span><b>'+esc(c.planoNome||"Gestão Estética Pro")+'</b></div>'+
+      '<div class="pag-linha"><span>Valor por mês</span><b>'+moeda(valor)+'</b></div>'+
+      (venc?'<div class="pag-linha"><span>'+(c.status==="trialing"?"Teste até":"Vencimento")+'</span><b>'+brIso(venc)+'</b></div>':'')+
+      pix+
+      '<ol><li>Pague pelo Pix do seu banco'+(PIX_CHAVE?' usando a chave acima':'')+'.</li><li>Clique em <b>Já paguei</b> e mande o comprovante.</li><li>O acesso é liberado assim que o pagamento for confirmado.</li></ol>'+
+      '<button type="button" class="btn-main" onclick="falarComSuporteSistema(\'Fiz o pagamento da mensalidade ('+moeda(valor).replace(/'/g,"")+'). Segue o comprovante.\')">✅ Já paguei: enviar comprovante</button>'+
+      '<button type="button" class="btn-light" style="width:100%;margin-top:8px" onclick="document.getElementById(\'pagarMensalidadeModal\').style.display=\'none\'">Fechar</button></div>';
+    m.style.display="flex";
+  };
+  window.copiarChavePixSistema=function(){
+    var ok=function(){ var x=el("pagCopiado"); if(x) x.innerText="Chave copiada ✓ Agora cole no Pix do seu banco."; };
+    try{ navigator.clipboard.writeText(PIX_CHAVE).then(ok,function(){ prompt("Copie a chave Pix:",PIX_CHAVE); }); }catch(e){ prompt("Copie a chave Pix:",PIX_CHAVE); }
+  };
+
+  /* Botão na aba Plano de Configurações (para a clínica, não para o suporte) */
+  function botaoNoPlano(){
+    try{
+      var sup=false; try{ sup=!!usuarioSuporteSuperadminPainelSistema(usuarioAtualSistema()); }catch(e){}
+      var p=el("painelPlanoAssinaturaSistema"); if(!p) return;
+      var b=el("btnPagarMensalidadePlano");
+      if(sup){ if(b) b.remove(); return; }
+      if(b) return;
+      var msg=el("planoAssinaturaMensagemSistema");
+      b=document.createElement("button"); b.id="btnPagarMensalidadePlano"; b.type="button"; b.className="btn-main"; b.style.marginTop="10px";
+      b.textContent="💳 Pagar mensalidade"; b.onclick=function(){ window.abrirPagarMensalidadeSistema(); };
+      if(msg) msg.insertAdjacentElement("afterend",b); else p.appendChild(b);
+    }catch(e){}
+  }
+  setTimeout(botaoNoPlano,1800);
+  var baseTroca=window.trocarAbaConfigSistema;
+  if(typeof baseTroca==="function"){ window.trocarAbaConfigSistema=function(a){ var r=baseTroca.apply(this,arguments); if(a==="plano") setTimeout(botaoNoPlano,50); return r; }; }
+
+  var css=document.createElement("style");
+  css.textContent=
+    ".admin-pag-box{display:flex;flex-direction:column;gap:6px;margin:6px 0 14px;padding:12px;border-radius:14px;background:#eef8f0;border:1px solid #bfe0c6}.admin-pag-box small{opacity:.8}"+
+    ".admin-agenda{margin:14px 0}.admin-agenda h4{margin:0 0 8px}.admin-agenda-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px}"+
+    ".admin-agenda-col{padding:10px 12px;border-radius:12px;border:1px solid rgba(0,0,0,.08);background:rgba(255,255,255,.75)}.admin-agenda-col h5{margin:0 0 6px;font-size:14px;display:flex;justify-content:space-between}"+
+    ".admin-agenda-col ul{margin:0;padding-left:16px}.admin-agenda-col li{margin:0 0 5px;font-size:13.5px}.admin-agenda-col li span{display:block;opacity:.75;font-size:12.5px}.admin-agenda-col p{margin:0;font-size:13px;opacity:.6}"+
+    ".admin-agenda-col.vence{border-left:4px solid #e0a33a}.admin-agenda-col.tol{border-left:4px solid #d9822b}.admin-agenda-col.teste{border-left:4px solid #5b8fd1}.admin-agenda-col.bloq{border-left:4px solid #c0392b}"+
+    ".pag-linha{display:flex;justify-content:space-between;padding:7px 0;border-bottom:1px solid rgba(0,0,0,.07);font-size:15px}"+
+    ".pag-pix{margin:12px 0;padding:10px 12px;border-radius:12px;background:#f6f1e8}.pag-chave{display:flex;gap:8px;align-items:center;margin-top:4px}.pag-chave code{flex:1;font-size:15px;word-break:break-all}";
+  document.head.appendChild(css);
 })();
 
 </script>

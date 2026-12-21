@@ -21109,7 +21109,7 @@ document.addEventListener("DOMContentLoaded",function(){
 <script>
 /* v25: proteção contra dois aparelhos marcarem o mesmo horário + versão no menu */
 (function(){
-  var VERSAO_TELA="v32";
+  var VERSAO_TELA="v33";
   var DATA_VERSAO="21/12/2026";
 
   /* ---------- Versão no menu ---------- */
@@ -22051,7 +22051,7 @@ document.addEventListener("DOMContentLoaded",function(){
   try{
     localStorage.setItem=function(k,v){
       try{
-        if(!baixando && typeof k==="string" && k.indexOf("gepV2_clinic_")===0){
+        if(!baixando && typeof k==="string" && k.indexOf("gepV2_")===0 && k.indexOf("gepV2_syncPend_")!==0){
           var m=k.match(/_([A-Za-z]+)$/); var mod=m?CHAVE_MOD[m[1]]:null;
           if(mod && getOrig(k)!==v) marcar(mod);
         }
@@ -22071,14 +22071,26 @@ document.addEventListener("DOMContentLoaded",function(){
     };
     try{ upsertOnlineSistema=window.upsertOnlineSistema; }catch(e){}
   }
+  var basePac=window.sincronizarPacienteOnlineSistema;
+  if(typeof basePac==="function"){
+    window.sincronizarPacienteOnlineSistema=async function(){
+      var r;
+      try{ r=await basePac.apply(this,arguments); }catch(e){ falhasEnvio++; if(!erroDeRede(e)) falhasDados++; throw e; }
+      if(r && r.ok){ envios++; }
+      else if(r && !r.ignorado){ falhasEnvio++; if(!erroDeRede(r.error)) falhasDados++; }
+      return r;
+    };
+    try{ sincronizarPacienteOnlineSistema=window.sincronizarPacienteOnlineSistema; }catch(e){}
+  }
   /* cada envio que dá certo tira a pendência daquela parte */
   Object.keys(ENVIAR).forEach(function(mod){
     var nome=ENVIAR[mod], base=window[nome]; if(typeof base!=="function") return;
     window[nome]=async function(){
       var inicio=Date.now(), e0=envios, f0=falhasEnvio, d0=falhasDados, erro=false, r;
+      var comLogin=await sessaoOk(); /* sem login a função sai sem enviar: não pode contar como enviado */
       try{ r=await base.apply(this,arguments); }catch(e){ erro=true; throw e; }
       finally{
-        if(!erro && envios>e0 && falhasEnvio===f0){ limpar(mod,inicio); falhasSeguidas[mod]=0; }
+        if(!erro && comLogin && falhasEnvio===f0){ limpar(mod,inicio); falhasSeguidas[mod]=0; }
         else if(falhasDados>d0){ falhasSeguidas[mod]=(falhasSeguidas[mod]||0)+1; } /* sem internet não conta: espera a internet voltar */
         mostrarIndicador();
       }
@@ -22247,6 +22259,38 @@ document.addEventListener("DOMContentLoaded",function(){
   setTimeout(function(){ if(!ultimaAtualizacao) window.atualizarDoOnlineSistema(false); },45000);
   setTimeout(mostrarIndicador,2000);
 
+
+  /* ---------- Sair com segurança: o "Sair" apaga os dados guardados neste aparelho.
+     Antes, envia o que estiver pendente; se não conseguir, avisa e só sai se a pessoa confirmar. ---------- */
+  var NOME_MOD={pacientes:"pacientes",prontuario:"prontuário (anamnese, termos, evoluções)",agenda:"agenda",estoque:"estoque",financeiro:"financeiro",fotos:"fotos",botox:"Mapa Botox"};
+  var baseSair=window.sairSistema;
+  if(typeof baseSair==="function"){
+    var saindo=false;
+    window.sairSistema=async function(){
+      if(saindo) return;
+      saindo=true;
+      try{
+        var pend=Object.keys(lerPend());
+        if(!onlineLigado()){
+          var temDados=false; try{ temDados=(get("pacientes")||[]).length>0 || (get("agenda")||[]).length>0; }catch(e){}
+          if(temDados && !confirm("⚠️ Este aparelho não está ligado ao online.\n\nAo sair, TODOS os dados guardados neste aparelho são apagados.\nSe ainda não fez, faça um backup antes (Configurações → Backup).\n\nSair mesmo assim?")){ saindo=false; return; }
+          return baseSair.apply(this,arguments);
+        }
+        if(pend.length){
+          if(!onlineLigado()){
+            if(!confirm("⚠️ Este aparelho tem dados que ainda não foram para o online ("+pend.map(function(m){return NOME_MOD[m]||m;}).join(", ")+").\n\nAo sair, os dados guardados neste aparelho são apagados.\n\nSair mesmo assim e PERDER esses dados?")){ saindo=false; return; }
+          }else{
+            var b=el("indicadorSyncSistema"); if(b){ b.textContent="⏫ Enviando antes de sair..."; }
+            try{ await comTempo(window.enviarPendenciasSistema(),90000); }catch(e){}
+            pend=Object.keys(lerPend());
+            if(pend.length && !confirm("⚠️ Não foi possível enviar para o online: "+pend.map(function(m){return NOME_MOD[m]||m;}).join(", ")+".\n\nAo sair, os dados guardados neste aparelho são apagados e ESSES DADOS SERÃO PERDIDOS.\n\nClique em Cancelar para continuar no sistema e tentar de novo quando a internet estiver boa.\n\nSair mesmo assim?")){ saindo=false; mostrarIndicador(); return; }
+          }
+        }
+      }catch(e){ console.warn("Sair com segurança:",e); }
+      return baseSair.apply(this,arguments);
+    };
+    try{ sairSistema=window.sairSistema; }catch(e){}
+  }
   /* ---------- Estoque protegido: confere o online antes de mexer na quantidade ---------- */
   async function estoqueFresco(){
     if(!onlineLigado()) return;

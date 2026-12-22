@@ -17465,7 +17465,7 @@ document.addEventListener("DOMContentLoaded",function(){
     if(!db||!db.auth){aviso("Sem conexão com o servidor online.");return;}
     aviso("Salvando...");
     try{
-      const r=await db.auth.updateUser({password:s1});
+      const r=await db.auth.updateUser({password:s1,data:{senha_definida:true,senha_definida_em:new Date().toISOString()}});
       if(r&&r.error) throw r.error;
       try{window.__trocaUsuarioLoginSistema=true;await db.auth.signOut({scope:"local"});}catch(e){}
       finally{window.__trocaUsuarioLoginSistema=false;}
@@ -21109,7 +21109,7 @@ document.addEventListener("DOMContentLoaded",function(){
 <script>
 /* v25: proteção contra dois aparelhos marcarem o mesmo horário + versão no menu */
 (function(){
-  var VERSAO_TELA="v37";
+  var VERSAO_TELA="v38";
   var DATA_VERSAO="21/12/2026";
 
   /* ---------- Versão no menu ---------- */
@@ -22863,6 +22863,142 @@ document.addEventListener("DOMContentLoaded",function(){
     ".cfm-aviso{display:flex;gap:14px;align-items:flex-start;justify-content:space-between;background:#fff7e8;border:1px solid #f0d9a8;border-radius:16px;padding:14px 18px;margin:0 0 16px}"+
     ".cfm-aviso ul{margin:6px 0 0;padding-left:18px}.cfm-aviso li{margin:2px 0}";
   document.head.appendChild(css);
+})();
+</script>
+
+
+<script>
+/* v38: troca obrigatória da senha provisória no primeiro acesso + troca da própria senha em Equipe vale no online */
+(function(){
+  var verificados={}; /* e-mails já conferidos nesta aba */
+  function db(){ try{ return clienteSupabaseSistema(); }catch(e){ return null; } }
+  function usuario(){ try{ return usuarioAtualSistema()||null; }catch(e){ return null; } }
+  function ehAdminGeral(u){ try{ return usuarioSuporteSuperadminPainelSistema(u); }catch(e){ return false; } }
+  function appAberto(){ var a=document.getElementById("app"); return !!(a && a.classList.contains("active")); }
+
+  /* grava a senha nova também no aparelho (login sem internet) */
+  async function gravarSenhaLocal(email,senha){
+    email=String(email||"").trim().toLowerCase(); if(!email) return;
+    var hash=""; try{ hash=await senhaHashSistemaProfissional(email,senha); }catch(e){ return; }
+    try{
+      var conf=configSistemaSeguro(); var mudou=false;
+      (conf.usuarios||[]).forEach(function(u){ if(String(u&&u.email||"").trim().toLowerCase()===email){ u.senhaHash=hash; delete u.senha; mudou=true; } });
+      if(mudou) salvarConfigSistemaSeguro(conf);
+    }catch(e){ console.warn("Senha no aparelho:",e); }
+    try{
+      var u=usuario();
+      if(u && String(u.email||"").trim().toLowerCase()===email){
+        u.senhaHash=hash; window.usuarioLogadoSistema=u;
+        try{ sessionStorage.setItem("gepV2_usuarioLogado",JSON.stringify(u)); }catch(e){}
+      }
+    }catch(e){}
+  }
+  window.gravarSenhaLocalSistema=gravarSenhaLocal;
+
+  /* ---------- tela "Crie sua senha" (não fecha sem trocar) ---------- */
+  function abrirTela(email){
+    if(document.getElementById("painelPrimeiraSenhaSistema")) return;
+    var f=document.createElement("div");
+    f.id="painelPrimeiraSenhaSistema";
+    f.style.cssText="position:fixed;inset:0;background:rgba(43,33,24,.62);z-index:999998;display:flex;align-items:center;justify-content:center;padding:16px";
+    f.innerHTML='<div style="background:#fffaf6;border-radius:18px;max-width:400px;width:100%;padding:24px;box-shadow:0 12px 40px rgba(0,0,0,.3);font-family:inherit">'+
+      '<h3 style="margin:0 0 6px">🔐 Crie sua senha</h3>'+
+      '<p style="margin:0 0 14px;font-size:14px;color:#5a4a3c;line-height:1.45">Você entrou com a senha provisória. Para sua segurança, crie agora uma senha só sua. Ela vale no computador e no celular, e a senha provisória deixa de funcionar.</p>'+
+      '<input id="primeiraSenha1" type="password" autocomplete="new-password" placeholder="Nova senha (mínimo 6 caracteres)" style="width:100%;box-sizing:border-box;margin-bottom:8px;padding:12px;border:1px solid #d8c8b6;border-radius:10px;font-size:15px">'+
+      '<input id="primeiraSenha2" type="password" autocomplete="new-password" placeholder="Repita a nova senha" style="width:100%;box-sizing:border-box;margin-bottom:12px;padding:12px;border:1px solid #d8c8b6;border-radius:10px;font-size:15px">'+
+      '<button class="btn-main" type="button" id="btnPrimeiraSenha" style="width:100%">Salvar minha senha</button>'+
+      '<div id="msgPrimeiraSenha" class="msg" style="margin-top:10px"></div>'+
+      '<p style="margin:14px 0 0;font-size:12px;color:#8a7a6c;text-align:center">Entrou como '+String(email||"").replace(/[<>&"]/g,"")+'</p>'+
+    '</div>';
+    document.body.appendChild(f);
+    document.getElementById("btnPrimeiraSenha").onclick=salvar;
+    setTimeout(function(){ try{ document.getElementById("primeiraSenha1").focus(); }catch(e){} },100);
+  }
+  async function salvar(){
+    var s1=String(document.getElementById("primeiraSenha1").value||""), s2=String(document.getElementById("primeiraSenha2").value||"");
+    var msg=document.getElementById("msgPrimeiraSenha"); var aviso=function(t){ if(msg) msg.innerText=t; };
+    if(s1.length<6){ aviso("A senha precisa ter pelo menos 6 caracteres."); return; }
+    if(s1!==s2){ aviso("As duas senhas não são iguais."); return; }
+    var c=db(); if(!c || !c.auth){ aviso("Sem conexão com o online. Confira a internet e tente de novo."); return; }
+    var b=document.getElementById("btnPrimeiraSenha"); if(b) b.disabled=true;
+    aviso("Salvando...");
+    try{
+      var r=await c.auth.updateUser({password:s1,data:{senha_definida:true,senha_definida_em:new Date().toISOString()}});
+      if(r && r.error) throw r.error;
+      var em=(r && r.data && r.data.user && r.data.user.email) || (usuario()||{}).email || "";
+      await gravarSenhaLocal(em,s1);
+      var p=document.getElementById("painelPrimeiraSenhaSistema"); if(p) p.remove();
+      try{ alert("Pronto! Sua senha nova está salva. Use ela da próxima vez que entrar, no computador ou no celular."); }catch(e){}
+    }catch(e){
+      if(b) b.disabled=false;
+      var m=String(e && e.message || e || "");
+      if(/different from the old|same.*password|should be different/i.test(m)) aviso("A senha nova precisa ser diferente da senha provisória.");
+      else if(/weak|short|characters/i.test(m)) aviso("Senha fraca. Use pelo menos 6 caracteres, misturando letras e números.");
+      else aviso("Não foi possível salvar: "+m);
+    }
+  }
+
+  /* confere se a pessoa logada ainda está com a senha provisória */
+  window.verificarSenhaProvisoriaSistema=async function(){
+    if(!appAberto()) return;
+    var tm=document.getElementById("termosUsoModal"); if(tm && tm.offsetParent!==null) return; /* primeiro os termos de uso, depois a senha */
+    var u=usuario(); if(!u || !u.email || ehAdminGeral(u)) return;
+    var email=String(u.email).trim().toLowerCase();
+    if(verificados[email]) return;
+    var c=db(); if(!c || !c.auth) return;
+    try{
+      var s=await c.auth.getSession(); var user=s && s.data && s.data.session && s.data.session.user;
+      if(!user) return; /* sem login online (modo sem internet): não dá para trocar agora */
+      if(String(user.email||"").toLowerCase()!==email) return;
+      verificados[email]=true;
+      var meta=user.user_metadata||{};
+      if(meta.senha_definida===true) return;
+      if(ehAdminGeral({email:user.email,role:(user.app_metadata||{}).role||meta.role||""})) return;
+      abrirTela(user.email);
+    }catch(e){ console.warn("Verificação da senha provisória:",e); }
+  };
+  setInterval(function(){ try{ window.verificarSenhaProvisoriaSistema(); }catch(e){} },3000);
+
+  /* ---------- Configurações > Equipe: a troca da PRÓPRIA senha vale no online ---------- */
+  var salvarBase=window.salvarConfig;
+  if(typeof salvarBase==="function"){
+    window.salvarConfig=async function(){
+      var u=usuario(); var meu=String(u&&u.email||"").trim().toLowerCase();
+      var minha="", outros=[];
+      try{
+        Array.prototype.forEach.call(document.querySelectorAll("#configUsuariosLista .config-linha-usuario"),function(l){
+          var em=String((l.querySelector(".config-user-email")||{}).value||"").trim().toLowerCase();
+          var sn=String((l.querySelector(".config-user-senha")||{}).value||"");
+          var antigo=!!(l.dataset.senhaHash||l.dataset.senhaLegado);
+          if(!sn || !antigo) return; /* sem troca, ou usuário novo */
+          if(em && em===meu) minha=sn; else outros.push(String((l.querySelector(".config-user-nome")||{}).value||em||"usuário"));
+        });
+      }catch(e){}
+      if(minha){
+        if(minha.length<6){ alert("A senha precisa ter pelo menos 6 caracteres."); return; }
+        var c=db(); var sessao=null;
+        try{ sessao=c && c.auth ? (await c.auth.getSession()).data.session : null; }catch(e){}
+        if(sessao && String(sessao.user.email||"").toLowerCase()===meu){
+          try{
+            var r=await c.auth.updateUser({password:minha,data:{senha_definida:true,senha_definida_em:new Date().toISOString()}});
+            if(r && r.error) throw r.error;
+          }catch(e){
+            var m=String(e&&e.message||e||"");
+            alert(/different from the old|should be different/i.test(m)?"A senha nova precisa ser diferente da atual.":"Não foi possível trocar a senha no online: "+m+"\nNada foi alterado.");
+            return;
+          }
+        }else{
+          alert("Para trocar a sua senha, o sistema precisa estar conectado à internet (acesso online). Nada foi alterado.");
+          return;
+        }
+      }
+      var res=await salvarBase.apply(this,arguments);
+      if(minha){ try{ alert("Sua senha foi trocada. Ela vale no computador e no celular."); }catch(e){} }
+      if(outros.length){ try{ alert("Atenção: a senha de "+outros.join(", ")+" foi trocada só neste aparelho.\nSe essa pessoa entra pelo acesso online, ela mesma troca a senha dela em Configurações > Equipe, ou usa \"Esqueci minha senha\" na tela de entrar."); }catch(e){} }
+      return res;
+    };
+    try{ salvarConfig=window.salvarConfig; }catch(e){}
+  }
 })();
 </script>
 

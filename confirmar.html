@@ -106,6 +106,7 @@
   if(token.length<24){ invalido(); return; }
   rpc("ver_confirmacao",{p_token:token}).then(function(d){
     if(!d || !d.data){ invalido(); return; }
+    if(d.primeiro_nome){ var n=String(d.primeiro_nome).toLowerCase(); d.primeiro_nome=n.charAt(0).toUpperCase()+n.slice(1); }
     dados=d; mostrar();
   }).catch(function(){
     tela.innerHTML='<h1>Sem conexão</h1><p class="msg erro">Não foi possível carregar seu horário. Confira a internet e abra o link de novo.</p>';

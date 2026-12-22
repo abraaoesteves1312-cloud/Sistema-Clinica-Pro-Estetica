@@ -21109,7 +21109,7 @@ document.addEventListener("DOMContentLoaded",function(){
 <script>
 /* v25: proteção contra dois aparelhos marcarem o mesmo horário + versão no menu */
 (function(){
-  var VERSAO_TELA="v36";
+  var VERSAO_TELA="v37";
   var DATA_VERSAO="21/12/2026";
 
   /* ---------- Versão no menu ---------- */
@@ -22639,7 +22639,7 @@ document.addEventListener("DOMContentLoaded",function(){
     return URL_PUBLICA;
   }
   function novoToken(){
-    var b=new Uint8Array(20); (window.crypto||window.msCrypto).getRandomValues(b);
+    var b=new Uint8Array(12); (window.crypto||window.msCrypto).getRandomValues(b);
     return Array.prototype.map.call(b,function(x){ return ("0"+x.toString(16)).slice(-2); }).join("");
   }
   function ref(a){ return String(a.data||"")+" "+String(a.hora||""); }
@@ -22756,6 +22756,36 @@ document.addEventListener("DOMContentLoaded",function(){
     }
     return base()+PAGINA+"?t="+a.tokenConf;
   };
+  /* mensagem do lembrete/confirmação com o link (emojis só no celular: o WhatsApp Web do computador mostra "?") */
+  var DIAS=["domingo","segunda-feira","terça-feira","quarta-feira","quinta-feira","sexta-feira","sábado"];
+  function isoHoje(desloc){ var d=new Date(); d.setDate(d.getDate()+(desloc||0)); return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0"); }
+  window.mensagemConfirmacaoLinkSistema=function(a,link){
+    var E=function(e){ try{ return emojiWhatsSistema(e); }catch(_){ return ""; } };
+    var c=conf(); var dc={}; try{ dc=window.dadosClinicaSistema()||{}; }catch(e){}
+    var nome=String(a.paciente||"").trim().split(/\s+/)[0]||"";
+    nome=nome?nome.charAt(0).toUpperCase()+nome.slice(1).toLowerCase():"";
+    var procs=(Array.isArray(a.procedimentos)?a.procedimentos:[]).map(function(p){ return p&&p.procedimento; }).filter(Boolean);
+    var proc=procs.length?procs.join(", "):(a.proc||"");
+    var prof=((Array.isArray(a.procedimentos)&&a.procedimentos[0]&&a.procedimentos[0].profissional)||a.profissional||"");
+    var d=new Date(String(a.data)+"T12:00:00"); var ddmm=String(a.data||"").slice(8,10)+"/"+String(a.data||"").slice(5,7);
+    var dia=isNaN(d)?"":DIAS[d.getDay()];
+    var quando;
+    if(a.data===isoHoje(0)) quando="hoje, "+dia+" ("+ddmm+"), às "+a.hora;
+    else if(a.data===isoHoje(1)) quando="amanhã, "+dia+" ("+ddmm+"), às "+a.hora;
+    else quando=dia+" ("+ddmm+"), às "+a.hora;
+    var marcador=function(e){ var x=E(e+" "); return x?x:"• "; };
+    var clinica=String(c.clinica||"").trim();
+    var end=[String(dc.endereco||"").trim(),String(dc.cidade||"").trim()].filter(Boolean).join(" - ");
+    var t="Olá"+(nome?", *"+nome+"*":"")+"!"+E(" 😊")+"\n\n";
+    t+=(a.data===isoHoje(0)?"Confirmando seu horário:":"Passando para lembrar do seu horário:")+"\n";
+    t+=marcador("📅")+"*"+quando.charAt(0).toUpperCase()+quando.slice(1)+"*\n";
+    if(proc) t+=marcador("💆")+"*Procedimento:* "+proc+"\n";
+    if(prof) t+=marcador("👩‍⚕️")+"*Profissional:* "+prof+"\n";
+    if(clinica) t+=marcador("📍")+"*"+clinica+"*"+(end?"\n"+end:"")+"\n";
+    t+="\n"+E("✅ ")+"*Confirme sua presença por aqui:*\n"+link+"\n\n";
+    t+="_Se precisar cancelar ou remarcar, é só usar o mesmo link._";
+    return t;
+  };
   function idDaLinha(linha){
     var b=linha && linha.querySelector('[onclick*="iniConfirmouSistema"]');
     var m=b && /iniConfirmouSistema\('([^']*)'\)/.exec(b.getAttribute("onclick")||"");
@@ -22768,10 +22798,9 @@ document.addEventListener("DOMContentLoaded",function(){
       if(!a) return;
       var id=idDaLinha(a.closest(".ini-ag")); if(!id) return;
       var link=window.prepararLinkConfirmacaoSistema(id); if(!link) return;
-      var u=new URL(a.href); var txt=u.searchParams.get("text")||"";
-      if(txt.indexOf(PAGINA+"?t=")>=0) txt=txt.replace(/\n\nPara confirmar[\s\S]*$/,"");
-      txt+="\n\nPara confirmar, cancelar ou pedir para remarcar, é só tocar no link:\n"+link;
-      u.searchParams.set("text",txt);
+      var u=new URL(a.href);
+      var item=G("agenda").find(function(x){ return String(x.id)===String(id); });
+      u.searchParams.set("text",window.mensagemConfirmacaoLinkSistema(item,link));
       a.href=u.toString();
     }catch(e){ console.warn("Link de confirmação:",e); }
   },true);

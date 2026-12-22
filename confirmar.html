@@ -5,11 +5,21 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex, nofollow">
 <meta name="referrer" content="no-referrer">
-<title>Confirmar horário</title>
+<title>Confirme seu horário</title>
+<meta name="description" content="Toque para confirmar, cancelar ou pedir para remarcar seu horário.">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Gestão Estética Pro">
+<meta property="og:title" content="Confirme seu horário">
+<meta property="og:description" content="Toque para confirmar, cancelar ou pedir para remarcar.">
+<meta property="og:image" content="https://abraaoesteves1312-cloud.github.io/Sistema-Clinica-Pro-Estetica/confirmar-logo.jpg">
+<meta property="og:image:width" content="600">
+<meta property="og:image:height" content="600">
+<link rel="icon" href="confirmar-logo.jpg">
 <style>
   *{box-sizing:border-box}
   body{margin:0;min-height:100vh;font-family:-apple-system,"Segoe UI",Roboto,Arial,sans-serif;background:#f7efe7;color:#2b2118;display:flex;align-items:center;justify-content:center;padding:20px}
   .cartao{width:100%;max-width:420px;background:#fffaf6;border-radius:22px;box-shadow:0 12px 36px rgba(80,50,20,.12);padding:28px 24px}
+  .logo{display:block;width:150px;height:150px;object-fit:contain;margin:-10px auto 6px}
   .clinica{font-size:14px;letter-spacing:.08em;text-transform:uppercase;color:#9a6524;font-weight:700;margin:0 0 6px}
   h1{font-size:26px;margin:0 0 18px;line-height:1.2}
   .info{background:#f3e9dc;border-radius:14px;padding:16px;margin:0 0 20px;font-size:17px;line-height:1.5}
@@ -28,7 +38,7 @@
 </style>
 </head>
 <body>
-<main class="cartao" id="tela"><p class="msg">Carregando seu horário...</p></main>
+<main class="cartao"><img class="logo" src="confirmar-logo.jpg" alt="Gestão Estética Pro"><div id="tela"><p class="msg">Carregando seu horário...</p></div></main>
 <script>
 (function(){
   var URL_SB="https://yjyqhuwmcmtdgutfzxaw.supabase.co";

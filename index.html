@@ -21109,7 +21109,7 @@ document.addEventListener("DOMContentLoaded",function(){
 <script>
 /* v25: proteção contra dois aparelhos marcarem o mesmo horário + versão no menu */
 (function(){
-  var VERSAO_TELA="v35";
+  var VERSAO_TELA="v36";
   var DATA_VERSAO="21/12/2026";
 
   /* ---------- Versão no menu ---------- */
@@ -22622,6 +22622,221 @@ document.addEventListener("DOMContentLoaded",function(){
 })();
 
 </script>
+
+<script>
+/* v36: link de confirmação para o paciente (Confirmar / Cancelar / Quero remarcar), sem precisar da API da Meta */
+(function(){
+  var PAGINA="confirmar.html";
+  var URL_PUBLICA="https://abraaoesteves1312-cloud.github.io/Sistema-Clinica-Pro-Estetica/";
+  var recurso=null; /* null = ainda não verificado; true/false = funções do link existem no Supabase */
+
+  function G(k){ try{ return get(k)||[]; }catch(e){ return []; } }
+  function esc(t){ return String(t==null?"":t).replace(/[&<>"']/g,function(c){ return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]; }); }
+  function conf(){ try{ return configSistema()||{}; }catch(e){ return {}; } }
+  function onlineOk(){ try{ var o=configOnlineSistema(); return !!(o && o.ativo && o.clinicId && clienteSupabaseSistema()); }catch(e){ return false; } }
+  function base(){
+    try{ if(/^https?:$/.test(location.protocol)) return location.origin+location.pathname.replace(/[^\/]*$/,""); }catch(e){}
+    return URL_PUBLICA;
+  }
+  function novoToken(){
+    var b=new Uint8Array(20); (window.crypto||window.msCrypto).getRandomValues(b);
+    return Array.prototype.map.call(b,function(x){ return ("0"+x.toString(16)).slice(-2); }).join("");
+  }
+  function ref(a){ return String(a.data||"")+" "+String(a.hora||""); }
+  function cancelado(a){ return /cancelad/i.test(String(a && a.status || "")); }
+  function remarcar(a){ return /remarcar/i.test(String(a && a.status || "")); }
+  window.statusCanceladoAgendaSistema=cancelado;
+
+  /* Verifica uma vez se o SQL da v36 já foi rodado no Supabase (sem ele, o link não é colocado na mensagem) */
+  window.verificarLinkConfirmacaoSistema=async function(){
+    if(recurso!==null) return recurso;
+    if(!onlineOk()) return false;
+    try{
+      var r=await clienteSupabaseSistema().rpc("ver_confirmacao",{p_token:"verificacao"});
+      if(r && r.error){ var c=String(r.error.code||""), m=String(r.error.message||""); recurso=!(c==="PGRST202"||c==="42883"||/could not find|does not exist/i.test(m)); }
+      else recurso=true;
+    }catch(e){ return false; } /* sem internet: tenta de novo depois */
+    return recurso;
+  };
+  setTimeout(function(){ try{ window.verificarLinkConfirmacaoSistema(); }catch(e){} },4000);
+
+  /* ---------- envio e baixa: os campos novos vão junto com o agendamento ---------- */
+  var paraOnlineBase=window.agendaParaOnlineSistema;
+  if(typeof paraOnlineBase==="function"){
+    window.agendaParaOnlineSistema=function(item){
+      var r=paraOnlineBase.apply(this,arguments);
+      try{
+        if(item && item.tokenConf){
+          r.confirm_token=item.tokenConf;
+          r.confirm_info=item.tokenInfo||null;
+          r.patient_response_applied_at=item.respostaAplicadaEm||null;
+        }
+      }catch(e){}
+      return r;
+    };
+    try{ agendaParaOnlineSistema=window.agendaParaOnlineSistema; }catch(e){}
+  }
+  var paraLocalBase=window.agendaOnlineParaLocalSistema;
+  if(typeof paraLocalBase==="function"){
+    window.agendaOnlineParaLocalSistema=function(x){
+      var r=paraLocalBase.apply(this,arguments);
+      try{
+        if(x && x.confirm_token){
+          r.tokenConf=x.confirm_token;
+          r.tokenInfo=x.confirm_info||null;
+          r.respostaAplicadaEm=x.patient_response_applied_at||"";
+          if(x.patient_response && x.patient_response_token===x.confirm_token){
+            r.resposta={r:x.patient_response,em:x.patient_response_at||"",token:x.patient_response_token};
+          }
+        }
+      }catch(e){}
+      return r;
+    };
+    try{ agendaOnlineParaLocalSistema=window.agendaOnlineParaLocalSistema; }catch(e){}
+  }
+
+  /* ---------- horário cancelado pelo paciente deixa de ocupar a agenda ---------- */
+  var duracaoBase=window.duracaoAgenda;
+  if(typeof duracaoBase==="function"){
+    window.duracaoAgenda=function(item){ if(cancelado(item)) return 0; return duracaoBase.apply(this,arguments); };
+    try{ duracaoAgenda=window.duracaoAgenda; }catch(e){}
+  }
+  var sobrepostosBase=window.horariosSobrepostosAgenda;
+  if(typeof sobrepostosBase==="function"){
+    window.horariosSobrepostosAgenda=function(aIni,aDur,bIni,bDur){ if(!(Number(aDur)>0) || !(Number(bDur)>0)) return false; return sobrepostosBase.apply(this,arguments); };
+    try{ horariosSobrepostosAgenda=window.horariosSobrepostosAgenda; }catch(e){}
+  }
+
+  /* ---------- aplica as respostas que chegaram pelo link ---------- */
+  var STATUS={confirmado:"Confirmado",cancelado:"Cancelado",remarcar:"Remarcar"};
+  window.aplicarRespostasLinkSistema=function(){
+    var lista=G("agenda"), mudou=false;
+    lista.forEach(function(a){
+      var r=a.resposta;
+      if(!r || !r.em || !a.tokenConf || r.token!==a.tokenConf) return;
+      if(String(a.respostaAplicadaEm||"")===String(r.em)) return;
+      if(/atendido|faltou/i.test(String(a.status||""))){ a.respostaAplicadaEm=r.em; mudou=true; return; }
+      var novo=STATUS[r.r]; if(!novo) return;
+      a.status=novo;
+      if(novo==="Confirmado" && !a.confirmadoEm) a.confirmadoEm=r.em;
+      a.respostaAplicadaEm=r.em;
+      mudou=true;
+    });
+    if(mudou){
+      try{ set("agenda",lista); }catch(e){}
+      try{ sincronizarModuloAposSalvarSistema("agenda"); }catch(e){}
+      try{ window.renderInicioSistema(); }catch(e){}
+    }
+    return mudou;
+  };
+  var baixarBase=window.baixarAgendaOnlineSistema;
+  if(typeof baixarBase==="function"){
+    window.baixarAgendaOnlineSistema=async function(){
+      var r=await baixarBase.apply(this,arguments);
+      try{ window.aplicarRespostasLinkSistema(); }catch(e){ console.warn("Respostas do link:",e); }
+      return r;
+    };
+    try{ baixarAgendaOnlineSistema=window.baixarAgendaOnlineSistema; }catch(e){}
+  }
+
+  /* ---------- coloca o link na mensagem do WhatsApp (botões Confirmar e Lembrar do Início) ---------- */
+  window.prepararLinkConfirmacaoSistema=function(id){
+    if(recurso!==true || !onlineOk()) return "";
+    var lista=G("agenda"); var a=lista.find(function(x){ return String(x.id)===String(id); });
+    if(!a || a.bloqueio) return "";
+    var respondido=a.resposta && a.resposta.token===a.tokenConf && a.resposta.em;
+    var info=a.tokenInfo||{};
+    if(!a.tokenConf || info.ref!==ref(a) || respondido){
+      var c=conf();
+      a.tokenConf=novoToken();
+      a.tokenInfo={clinica:String(c.clinica||""),whats:String(c.whats||"").replace(/\D/g,""),ref:ref(a)};
+      delete a.resposta;
+      try{ set("agenda",lista); }catch(e){}
+      try{ sincronizarModuloAposSalvarSistema("agenda"); }catch(e){}
+    }
+    return base()+PAGINA+"?t="+a.tokenConf;
+  };
+  function idDaLinha(linha){
+    var b=linha && linha.querySelector('[onclick*="iniConfirmouSistema"]');
+    var m=b && /iniConfirmouSistema\('([^']*)'\)/.exec(b.getAttribute("onclick")||"");
+    return m ? m[1] : "";
+  }
+  /* roda antes do clique do WhatsApp do computador (fase de captura na janela) */
+  window.addEventListener("click",function(ev){
+    try{
+      var a=ev.target && ev.target.closest ? ev.target.closest('.ini-ag a[href*="wa.me"]') : null;
+      if(!a) return;
+      var id=idDaLinha(a.closest(".ini-ag")); if(!id) return;
+      var link=window.prepararLinkConfirmacaoSistema(id); if(!link) return;
+      var u=new URL(a.href); var txt=u.searchParams.get("text")||"";
+      if(txt.indexOf(PAGINA+"?t=")>=0) txt=txt.replace(/\n\nPara confirmar[\s\S]*$/,"");
+      txt+="\n\nPara confirmar, cancelar ou pedir para remarcar, é só tocar no link:\n"+link;
+      u.searchParams.set("text",txt);
+      a.href=u.toString();
+    }catch(e){ console.warn("Link de confirmação:",e); }
+  },true);
+
+  /* ---------- mostra no Início quem respondeu pelo link ---------- */
+  function vistos(){ try{ return JSON.parse(localStorage.getItem("gepV2_respostasVistas")||"{}")||{}; }catch(e){ return {}; } }
+  window.marcarRespostasVistasSistema=function(){
+    var v=vistos();
+    G("agenda").forEach(function(a){ if(a.resposta && a.resposta.em) v[String(a.id)+"|"+a.resposta.em]=1; });
+    try{ localStorage.setItem("gepV2_respostasVistas",JSON.stringify(v)); }catch(e){}
+    var c=document.getElementById("cfmAvisoInicio"); if(c) c.remove();
+  };
+  function dataBRc(iso){ var p=String(iso||"").split("-"); return p.length===3?p[2]+"/"+p[1]:iso; }
+  function decorar(){
+    var box=document.getElementById("inicioV22"); if(!box) return;
+    var lista=G("agenda"); var porId={}; lista.forEach(function(a){ porId[String(a.id)]=a; });
+    Array.prototype.forEach.call(box.querySelectorAll(".ini-ag:not([data-cfm])"),function(linha){
+      linha.setAttribute("data-cfm","1");
+      var a=porId[idDaLinha(linha)]; if(!a) return;
+      var st=linha.querySelector(".ini-st");
+      var pelo=a.resposta && a.resposta.em && String(a.respostaAplicadaEm||"")===String(a.resposta.em);
+      var novo="";
+      if(cancelado(a)) novo='<i class="ini-st cfm-cancelado">❌ Cancelou'+(pelo?" pelo link":"")+' · horário liberado</i>';
+      else if(remarcar(a)) novo='<i class="ini-st cfm-remarcar">🔄 Pediu para remarcar'+(pelo?" pelo link":"")+'</i>';
+      else if(/confirmad/i.test(String(a.status||"")) && pelo && a.resposta.r==="confirmado") novo='<i class="ini-st confirmado">👍 Confirmado pelo link</i>';
+      if(!novo) return;
+      if(st) st.outerHTML=novo; else { var info=linha.querySelector(".ini-ag-info"); if(info) info.insertAdjacentHTML("beforeend",novo); }
+      if(cancelado(a)){
+        linha.classList.add("cfm-linha-cancelada"); linha.classList.remove("proximo");
+        var px=linha.querySelector(".ini-hora small"); if(px) px.remove();
+        Array.prototype.forEach.call(linha.querySelectorAll(".ini-ag-acoes > *"),function(bt){ if(!/iniAbrirPacienteSistema/.test(bt.getAttribute("onclick")||"")) bt.remove(); });
+      }
+    });
+    if(!document.getElementById("cfmAvisoInicio")){
+      var hoje=new Date(); var iso=hoje.getFullYear()+"-"+String(hoje.getMonth()+1).padStart(2,"0")+"-"+String(hoje.getDate()).padStart(2,"0");
+      var v=vistos();
+      var novos=lista.filter(function(a){ return a.resposta && a.resposta.em && (a.resposta.r==="cancelado"||a.resposta.r==="remarcar") && String(a.data||"")>=iso && !v[String(a.id)+"|"+a.resposta.em] && a.resposta.token===a.tokenConf; });
+      if(novos.length){
+        var itens=novos.sort(function(x,y){ return (x.data+x.hora).localeCompare(y.data+y.hora); }).map(function(a){
+          return '<li><b>'+esc(a.paciente||"Paciente")+'</b> '+(a.resposta.r==="cancelado"?"cancelou":"pediu para remarcar")+' o horário de '+esc(dataBRc(a.data))+' às '+esc(a.hora||"")+'</li>';
+        }).join("");
+        var grade=box.querySelector(".ini-grade");
+        var html='<div id="cfmAvisoInicio" class="cfm-aviso"><div><b>📩 Respostas dos pacientes pelo link</b><ul>'+itens+'</ul></div><button type="button" class="btn-light" onclick="marcarRespostasVistasSistema()">Ok, já vi</button></div>';
+        if(grade) grade.insertAdjacentHTML("beforebegin",html); else box.insertAdjacentHTML("beforeend",html);
+      }
+    }
+  }
+  var agendado=false;
+  function agendarDecorar(){ if(agendado) return; agendado=true; requestAnimationFrame(function(){ agendado=false; try{ decorar(); }catch(e){ console.warn("Início (link):",e); } }); }
+  function observar(){
+    var d=document.getElementById("dashboard"); if(!d){ setTimeout(observar,1000); return; }
+    new MutationObserver(agendarDecorar).observe(d,{childList:true,subtree:true});
+    agendarDecorar();
+  }
+  observar();
+
+  var css=document.createElement("style");
+  css.textContent=".ini-st.cfm-cancelado{background:#fde8e6;color:#8f2a22}.ini-st.cfm-remarcar{background:#fff1d6;color:#7a4b00}"+
+    ".cfm-linha-cancelada .ini-hora,.cfm-linha-cancelada .ini-ag-info b{text-decoration:line-through;opacity:.7}"+
+    ".cfm-aviso{display:flex;gap:14px;align-items:flex-start;justify-content:space-between;background:#fff7e8;border:1px solid #f0d9a8;border-radius:16px;padding:14px 18px;margin:0 0 16px}"+
+    ".cfm-aviso ul{margin:6px 0 0;padding-left:18px}.cfm-aviso li{margin:2px 0}";
+  document.head.appendChild(css);
+})();
+</script>
+
 </body>
 </html>
 

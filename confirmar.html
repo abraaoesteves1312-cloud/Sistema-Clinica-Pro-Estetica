@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<meta name="referrer" content="no-referrer">
+<title>Confirmar horário</title>
+<style>
+  *{box-sizing:border-box}
+  body{margin:0;min-height:100vh;font-family:-apple-system,"Segoe UI",Roboto,Arial,sans-serif;background:#f7efe7;color:#2b2118;display:flex;align-items:center;justify-content:center;padding:20px}
+  .cartao{width:100%;max-width:420px;background:#fffaf6;border-radius:22px;box-shadow:0 12px 36px rgba(80,50,20,.12);padding:28px 24px}
+  .clinica{font-size:14px;letter-spacing:.08em;text-transform:uppercase;color:#9a6524;font-weight:700;margin:0 0 6px}
+  h1{font-size:26px;margin:0 0 18px;line-height:1.2}
+  .info{background:#f3e9dc;border-radius:14px;padding:16px;margin:0 0 20px;font-size:17px;line-height:1.5}
+  .info b{display:block;font-size:20px;margin-bottom:4px}
+  .botoes{display:flex;flex-direction:column;gap:12px}
+  button,.whats{font:inherit;font-size:18px;font-weight:700;border:0;border-radius:14px;padding:16px;cursor:pointer;text-align:center;text-decoration:none;display:block}
+  .confirmar{background:#2f8a4e;color:#fff}
+  .remarcar{background:#c9944a;color:#2b2118}
+  .cancelar{background:#fff;color:#a3332b;border:2px solid #e2b4ad}
+  .whats{background:#25d366;color:#0b3d1f;margin-top:14px}
+  button:disabled{opacity:.6;cursor:default}
+  .msg{font-size:17px;line-height:1.5;margin:0}
+  .ja{font-size:15px;color:#5a4a3c;margin:0 0 16px;background:#fff3d6;border-radius:10px;padding:10px 12px}
+  .erro{color:#a3332b}
+  .rodape{font-size:12px;color:#8a7a6c;margin:22px 0 0;text-align:center}
+</style>
+</head>
+<body>
+<main class="cartao" id="tela"><p class="msg">Carregando seu horário...</p></main>
+<script>
+(function(){
+  var URL_SB="https://yjyqhuwmcmtdgutfzxaw.supabase.co";
+  var CHAVE="sb_publishable_tvHWPhWbj4dU51HFpE153g_xUC1o-jg";
+  var tela=document.getElementById("tela");
+  var token=new URLSearchParams(location.search).get("t")||"";
+  var dados=null;
+
+  function esc(t){ return String(t==null?"":t).replace(/[&<>"']/g,function(c){ return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]; }); }
+  function rpc(nome,corpo){
+    return fetch(URL_SB+"/rest/v1/rpc/"+nome,{method:"POST",headers:{"apikey":CHAVE,"Authorization":"Bearer "+CHAVE,"Content-Type":"application/json"},body:JSON.stringify(corpo)})
+      .then(function(r){ if(!r.ok) throw new Error("http "+r.status); return r.json(); });
+  }
+  function dataLonga(iso){
+    try{ var d=new Date(iso+"T12:00:00"); var t=d.toLocaleDateString("pt-BR",{weekday:"long",day:"2-digit",month:"2-digit"}); return t.charAt(0).toUpperCase()+t.slice(1); }catch(e){ return iso; }
+  }
+  function invalido(){
+    tela.innerHTML='<h1>Link não está mais válido</h1><p class="msg">Este link já venceu ou foi trocado por um mais novo. Se precisar, fale direto com a clínica.</p>';
+  }
+  function linkWhats(texto){
+    var w=String(dados&&dados.whats||"").replace(/\D/g,""); if(!w) return "";
+    if(w.length<=11) w="55"+w;
+    return "https://wa.me/"+w+"?text="+encodeURIComponent(texto);
+  }
+  var ROTULO={confirmado:"Você confirmou este horário.",cancelado:"Você cancelou este horário.",remarcar:"Você pediu para remarcar este horário."};
+
+  function mostrar(){
+    var d=dados;
+    var quando=dataLonga(d.data)+" às "+esc(d.hora);
+    var detalhe=(d.procedimento?esc(d.procedimento):"")+(d.profissional?" · com "+esc(d.profissional):"");
+    tela.innerHTML=(d.clinica?'<p class="clinica">'+esc(d.clinica)+'</p>':"")+
+      '<h1>Olá'+(d.primeiro_nome?", "+esc(d.primeiro_nome):"")+'!</h1>'+
+      '<div class="info"><b>'+quando+'</b>'+detalhe+'</div>'+
+      (d.resposta?'<p class="ja">'+ROTULO[d.resposta]+' Se mudou de ideia, é só tocar em outra opção.</p>':"")+
+      '<div class="botoes">'+
+        '<button class="confirmar" data-r="confirmado">✅ Confirmar presença</button>'+
+        '<button class="remarcar" data-r="remarcar">🔄 Quero remarcar</button>'+
+        '<button class="cancelar" data-r="cancelado">Cancelar horário</button>'+
+      '</div>'+
+      '<p class="rodape">Gestão Estética Pro</p>';
+    Array.prototype.forEach.call(tela.querySelectorAll("button[data-r]"),function(b){ b.onclick=function(){ responder(b.getAttribute("data-r")); }; });
+  }
+
+  function responder(r){
+    if(r==="cancelado" && !confirm("Tem certeza que quer cancelar este horário?")) return;
+    Array.prototype.forEach.call(tela.querySelectorAll("button"),function(b){ b.disabled=true; });
+    rpc("responder_confirmacao",{p_token:token,p_resposta:r}).then(function(res){
+      if(!res || !res.ok){ invalido(); return; }
+      dados.resposta=r;
+      var quando=dataLonga(dados.data)+" às "+esc(dados.hora);
+      var html="";
+      if(r==="confirmado") html='<h1>Presença confirmada! ✅</h1><p class="msg">Te esperamos '+quando.charAt(0).toLowerCase()+quando.slice(1)+'.</p>';
+      else if(r==="cancelado") html='<h1>Horário cancelado</h1><p class="msg">Avisamos a clínica. Quando quiser marcar de novo, é só chamar.</p>';
+      else{
+        var w=linkWhats("Olá! Sou "+(dados.primeiro_nome||"paciente")+" e preciso remarcar meu horário de "+dataLonga(dados.data).toLowerCase()+" às "+dados.hora+".");
+        html='<h1>Pedido de remarcação enviado</h1><p class="msg">A clínica já foi avisada e vai combinar um novo horário com você.</p>'+(w?'<a class="whats" href="'+w+'">💬 Falar com a clínica no WhatsApp</a>':"");
+      }
+      tela.innerHTML=(dados.clinica?'<p class="clinica">'+esc(dados.clinica)+'</p>':"")+html+'<p class="rodape">Pode fechar esta página.</p>';
+    }).catch(function(){
+      Array.prototype.forEach.call(tela.querySelectorAll("button"),function(b){ b.disabled=false; });
+      alert("Não foi possível enviar agora. Confira a internet e tente de novo.");
+    });
+  }
+
+  if(token.length<24){ invalido(); return; }
+  rpc("ver_confirmacao",{p_token:token}).then(function(d){
+    if(!d || !d.data){ invalido(); return; }
+    dados=d; mostrar();
+  }).catch(function(){
+    tela.innerHTML='<h1>Sem conexão</h1><p class="msg erro">Não foi possível carregar seu horário. Confira a internet e abra o link de novo.</p>';
+  });
+})();
+</script>
+</body>
+</html>

@@ -21109,7 +21109,7 @@ document.addEventListener("DOMContentLoaded",function(){
 <script>
 /* v25: proteção contra dois aparelhos marcarem o mesmo horário + versão no menu */
 (function(){
-  var VERSAO_TELA="v38";
+  var VERSAO_TELA="v39";
   var DATA_VERSAO="21/12/2026";
 
   /* ---------- Versão no menu ---------- */
@@ -22998,6 +22998,68 @@ document.addEventListener("DOMContentLoaded",function(){
       return res;
     };
     try{ salvarConfig=window.salvarConfig; }catch(e){}
+  }
+})();
+</script>
+
+
+<script>
+/* v39: CEP busca o endereço assim que os 8 números são digitados (cadastro, edição rápida e edição na central do paciente) */
+(function(){
+  var MAPA={
+    pacCep:{rua:"pacRua",bairro:"pacBairro",cidade:"pacCidade",uf:"pacEstado",numero:"pacNumero"},
+    inlineCep:{rua:"inlineRua",bairro:"inlineBairro",cidade:"inlineCidade",uf:"inlineEstado",numero:"inlineNumero"},
+    proCep:{rua:"proRua",bairro:"proBairro",cidade:"proCidade",uf:"proUf",numero:"proNumero"}
+  };
+  function el(id){ return document.getElementById(id); }
+  function aviso(campo,texto,erro){
+    var id="avisoCep_"+campo.id, a=el(id);
+    if(!texto){ if(a) a.remove(); return; }
+    if(!a){ a=document.createElement("small"); a.id=id; a.style.cssText="display:block;font-size:12px;margin-top:3px"; campo.insertAdjacentElement("afterend",a); }
+    a.style.color=erro?"#a3332b":"#7a6a5a"; a.textContent=texto;
+  }
+  function formatar(d){ return d.length>5 ? d.slice(0,5)+"-"+d.slice(5,8) : d; }
+  async function buscar(campo){
+    var m=MAPA[campo.id]; if(!m) return;
+    var cep=String(campo.value||"").replace(/\D/g,"").slice(0,8);
+    if(cep.length!==8){ aviso(campo,""); return; }
+    if(campo.dataset.cepBuscado===cep) return;
+    campo.dataset.cepBuscado=cep;
+    aviso(campo,"Buscando endereço...");
+    try{
+      var r=await fetch("https://viacep.com.br/ws/"+cep+"/json/");
+      var d=await r.json();
+      if(String(campo.value||"").replace(/\D/g,"")!==cep) return; /* mudou enquanto buscava */
+      if(!d || d.erro){ aviso(campo,"CEP não encontrado. Preencha o endereço à mão.",true); return; }
+      var pares=[[m.rua,d.logradouro],[m.bairro,d.bairro],[m.cidade,d.localidade],[m.uf,d.uf]];
+      pares.forEach(function(p){ var c=el(p[0]); if(c && p[1]) c.value=p[1]; });
+      aviso(campo,"");
+      var n=el(m.numero); if(n && !n.value) n.focus();
+    }catch(e){
+      campo.dataset.cepBuscado="";
+      aviso(campo,"Sem internet para buscar o CEP agora. Preencha o endereço à mão.",true);
+    }
+  }
+  document.addEventListener("input",function(ev){
+    var c=ev.target; if(!c || !MAPA[c.id]) return;
+    var d=String(c.value||"").replace(/\D/g,"").slice(0,8);
+    var f=formatar(d);
+    if(c.value!==f){ c.value=f; }
+    if(d.length===8) buscar(c); else { c.dataset.cepBuscado=""; aviso(c,""); }
+  },true);
+  document.addEventListener("focusin",function(ev){
+    var c=ev.target; if(c && MAPA[c.id]){ c.setAttribute("inputmode","numeric"); c.setAttribute("maxlength","9"); c.setAttribute("autocomplete","postal-code"); }
+  },true);
+  /* a busca antiga (ao sair do campo) não repete o que já foi buscado */
+  var base=window.buscarCEP;
+  if(typeof base==="function"){
+    window.buscarCEP=function(){
+      var c=el("pacCep"); var d=String(c&&c.value||"").replace(/\D/g,"");
+      if(c && d.length===8 && c.dataset.cepBuscado===d) return;
+      if(c && d.length===8){ return buscar(c); }
+      return base.apply(this,arguments);
+    };
+    try{ buscarCEP=window.buscarCEP; }catch(e){}
   }
 })();
 </script>

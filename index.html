@@ -21109,7 +21109,7 @@ document.addEventListener("DOMContentLoaded",function(){
 <script>
 /* v25: proteção contra dois aparelhos marcarem o mesmo horário + versão no menu */
 (function(){
-  var VERSAO_TELA="v44";
+  var VERSAO_TELA="v45";
   var DATA_VERSAO="21/12/2026";
 
   /* ---------- Versão no menu ---------- */
@@ -23952,6 +23952,133 @@ document.addEventListener("DOMContentLoaded",function(){
     ".men-tag{justify-self:start;background:#eef7f0;color:#2f6b3c;border-radius:99px;padding:2px 10px;font-size:12px;font-weight:700}"+
     ".men-alerta{color:#8f2a22}.men-ok{color:#2f6b3c}.men-ass small{display:block;color:#8a7a6c}.men-ass img{max-width:220px;max-height:80px;border:1px solid #eee;border-radius:8px;background:#fff}"+
     "@media(max-width:700px){.men-grid{grid-template-columns:1fr 1fr}}";
+  document.head.appendChild(css);
+})();
+</script>
+
+<script>
+/* v45 - Entrar com login curto (ex.: "nayla"), lembrar o login no aparelho e deixar o navegador salvar a senha */
+(function(){
+  var URL_SB="https://yjyqhuwmcmtdgutfzxaw.supabase.co";
+  var CHAVE="sb_publishable_tvHWPhWbj4dU51HFpE153g_xUC1o-jg";
+  var CH_LEMBRAR="gepV2_lembrarLogin";
+  function el(id){ return document.getElementById(id); }
+  function esc(t){ return String(t==null?"":t).replace(/[&<>"']/g,function(c){ return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]; }); }
+  function msg(t){ try{ mensagemLoginProfissional(t); }catch(e){ var m=el("msgLogin"); if(m) m.innerText=t; } }
+  function rpc(nome,corpo){
+    return fetch(URL_SB+"/rest/v1/rpc/"+nome,{method:"POST",headers:{"apikey":CHAVE,"Authorization":"Bearer "+CHAVE,"Content-Type":"application/json"},body:JSON.stringify(corpo)})
+      .then(function(r){ return r.json().then(function(j){ return {status:r.status,dados:j}; }); });
+  }
+
+  /* ---------- tela de entrada ---------- */
+  function montarTela(){
+    var form=el("formLogin"), em=el("emailLogin"), se=el("senhaLogin");
+    if(!form || !em || !se || form.dataset.lgn) return;
+    form.dataset.lgn="1";
+    /* um <form> de verdade, para o Chrome/Edge oferecerem "Salvar senha" */
+    var f=document.createElement("form");
+    f.id="formLoginReal"; f.setAttribute("autocomplete","on"); f.setAttribute("action","#");
+    f.addEventListener("submit",function(ev){ ev.preventDefault(); try{ entrarSistema(); }catch(e){} });
+    form.insertBefore(f,em); f.appendChild(em); f.appendChild(se);
+    var btn=form.querySelector('button[onclick*="entrarSistema"]');
+    if(btn){ f.appendChild(btn); btn.setAttribute("type","submit"); btn.removeAttribute("onclick"); }
+    em.setAttribute("name","username"); em.setAttribute("autocomplete","username"); em.setAttribute("autocapitalize","none"); em.setAttribute("spellcheck","false");
+    em.placeholder="E-mail ou login";
+    se.setAttribute("name","password"); se.setAttribute("autocomplete","current-password");
+    var lem=document.createElement("label"); lem.className="lgn-lembrar";
+    lem.innerHTML='<input type="checkbox" id="lembrarLogin"> Lembrar meu login neste aparelho';
+    f.insertBefore(lem,btn||null);
+    var salvo=""; try{ salvo=localStorage.getItem(CH_LEMBRAR)||""; }catch(e){}
+    if(salvo){ if(!em.value) em.value=salvo; el("lembrarLogin").checked=true; }
+  }
+  if(document.readyState==="loading") document.addEventListener("DOMContentLoaded",montarTela); else montarTela();
+  setTimeout(montarTela,800);
+
+  var baseEntrar=window.entrarSistema;
+  if(typeof baseEntrar==="function"){
+    window.entrarSistema=async function(){
+      var em=el("emailLogin"), se=el("senhaLogin");
+      var digitado=em?String(em.value||"").trim():"", senha=se?se.value||"":"";
+      var cx=el("lembrarLogin"), self=this, args=arguments;
+      try{ if(cx && !cx.checked) localStorage.removeItem(CH_LEMBRAR); }catch(e){}
+      async function entrou(promessa){ var r=await promessa; try{ if(cx && cx.checked && digitado && usuarioAtualSistema()) localStorage.setItem(CH_LEMBRAR,digitado); }catch(e){} return r; }
+      if(!digitado || digitado.indexOf("@")>=0 || !senha) return entrou(baseEntrar.apply(self,args));
+      /* login curto: pede ao Supabase o e-mail, que só vem se a senha estiver certa */
+      msg("Entrando...");
+      var r;
+      try{ r=await rpc("email_do_login",{p_usuario:digitado,p_senha:senha}); }
+      catch(e){ msg("Sem conexão com a internet. Para entrar sem internet, use o e-mail."); return; }
+      var d=r && r.dados;
+      if(r && r.status===404){ msg("O login curto ainda não está ativado. Entre com o e-mail."); return; }
+      if(d && d.motivo==="bloqueado"){ msg("Muitas tentativas erradas. Espere 15 minutos ou entre com o e-mail."); return; }
+      if(!d || !d.ok || !d.email){ msg("Login ou senha inválidos."); return; }
+      em.value=d.email;
+      var p;
+      try{ p=baseEntrar.apply(self,args); }
+      finally{ em.value=digitado; }
+      return entrou(p);
+    };
+    try{ entrarSistema=window.entrarSistema; }catch(e){}
+  }
+
+  /* ---------- "Minha conta": criar o login curto (clicando no nome, lá em cima) ---------- */
+  function db(){ try{ return clienteSupabaseSistema(); }catch(e){ return null; } }
+  window.abrirMinhaContaSistema=async function(){
+    var u=null; try{ u=usuarioAtualSistema(); }catch(e){}
+    if(!u) return;
+    var antigo=el("lgnModal"); if(antigo) antigo.remove();
+    document.body.insertAdjacentHTML("beforeend",
+      '<div id="lgnModal" class="lgn-fundo" onclick="if(event.target===this)this.remove()"><div class="lgn-caixa">'+
+        '<h3>👤 Minha conta</h3><p class="lgn-sub">'+esc(u.nome||"")+(u.email?' · '+esc(u.email):"")+'</p>'+
+        '<b>Login curto</b><small>Para entrar sem digitar o e-mail. Ex.: <i>nayla</i>, <i>dranayla</i>, <i>recepcao</i>. Só letras sem acento, números, ponto, traço ou _ (3 a 30).</small>'+
+        '<input id="lgnUsuario" placeholder="Carregando..." maxlength="30" autocapitalize="none" spellcheck="false" disabled>'+
+        '<div id="lgnAviso" class="lgn-aviso"></div>'+
+        '<div class="lgn-acoes"><button type="button" class="btn-main" id="lgnSalvar" disabled>Salvar login</button><button type="button" class="btn-light" onclick="document.getElementById(\'lgnModal\').remove()">Fechar</button></div>'+
+        '<small class="lgn-dica">Na tela de entrada, digite o login no lugar do e-mail e a sua senha de sempre. A senha continua a mesma.</small>'+
+      '</div></div>');
+    var inp=el("lgnUsuario"), av=el("lgnAviso"), bt=el("lgnSalvar");
+    inp.addEventListener("input",function(){ inp.value=inp.value.toLowerCase().replace(/\s+/g,""); av.innerText=""; });
+    var c=db();
+    if(!c){ av.innerText="Precisa estar conectado à internet (acesso online) para criar o login."; return; }
+    try{
+      var s=await c.auth.getSession();
+      if(!s || !s.data || !s.data.session){ av.innerText="Saia e entre de novo com o e-mail para criar o login curto."; return; }
+      var r=await c.rpc("meu_login_curto");
+      if(r.error){ av.innerText=/could not find|does not exist|PGRST202/i.test((r.error.message||"")+(r.error.code||""))?"O login curto ainda não está ativado no servidor.":"Não foi possível carregar: "+r.error.message; return; }
+      inp.value=r.data||""; inp.placeholder="ex.: nayla"; inp.disabled=false; bt.disabled=false; inp.focus();
+    }catch(e){ av.innerText="Sem conexão. Tente de novo."; return; }
+    bt.onclick=async function(){
+      var v=inp.value.trim().toLowerCase();
+      if(v && !/^[a-z0-9][a-z0-9._-]{2,29}$/.test(v)){ av.innerText="Use de 3 a 30 letras sem acento ou números (pode ter . - _), sem espaço."; return; }
+      bt.disabled=true; av.innerText="Salvando...";
+      try{
+        var r=await c.rpc("definir_login_curto",{p_usuario:v});
+        var d=r.data||{};
+        if(r.error) av.innerText="Não foi possível salvar: "+r.error.message;
+        else if(d.ok){ av.className="lgn-aviso ok"; av.innerText=v?"✅ Pronto! Agora você pode entrar com \""+v+"\" e a sua senha.":"Login curto removido. Entre com o e-mail."; try{ var sv=localStorage.getItem(CH_LEMBRAR); if(sv && sv.indexOf("@")>=0 && v) localStorage.setItem(CH_LEMBRAR,v); }catch(e){} }
+        else if(d.motivo==="em_uso") av.innerText="Esse login já é de outra pessoa. Escolha outro.";
+        else if(d.motivo==="formato") av.innerText="Use de 3 a 30 letras sem acento ou números (pode ter . - _), sem espaço.";
+        else av.innerText="Saia e entre de novo com o e-mail para criar o login curto.";
+      }catch(e){ av.innerText="Sem conexão. Tente de novo."; }
+      bt.disabled=false;
+    };
+  };
+  function ligarPill(){
+    var pill=document.querySelector(".user-pill"); if(!pill || pill.dataset.lgn) return;
+    pill.dataset.lgn="1"; pill.style.cursor="pointer"; pill.title="Minha conta: criar login curto";
+    pill.addEventListener("click",function(){ window.abrirMinhaContaSistema(); });
+  }
+  setInterval(ligarPill,2000); ligarPill();
+
+  var css=document.createElement("style");
+  css.textContent=
+    "#formLoginReal{display:contents}"+
+    ".lgn-lembrar{display:flex;align-items:center;gap:8px;font-size:14px;color:#6b5a4c;margin:2px 0 10px;cursor:pointer;user-select:none}.lgn-lembrar input{width:18px;height:18px;margin:0}"+
+    ".lgn-fundo{position:fixed;inset:0;background:rgba(43,33,24,.45);z-index:9999;display:flex;align-items:center;justify-content:center;padding:16px}"+
+    ".lgn-caixa{background:#fffaf6;border-radius:18px;max-width:420px;width:100%;padding:22px;box-shadow:0 20px 50px rgba(0,0,0,.25)}"+
+    ".lgn-caixa h3{margin:0 0 2px}.lgn-sub{margin:0 0 14px;color:#8a7a6c;font-size:13px}.lgn-caixa b{display:block}.lgn-caixa small{display:block;color:#7a6a5c;margin:2px 0 8px;font-size:13px}"+
+    ".lgn-caixa input{width:100%;box-sizing:border-box;padding:11px;border:1px solid #d8c8b6;border-radius:10px;font-size:16px}"+
+    ".lgn-aviso{min-height:18px;font-size:13px;color:#a3332b;margin:8px 0}.lgn-aviso.ok{color:#2f6b3c}.lgn-acoes{display:flex;gap:8px;flex-wrap:wrap}.lgn-dica{margin-top:12px!important}";
   document.head.appendChild(css);
 })();
 </script>

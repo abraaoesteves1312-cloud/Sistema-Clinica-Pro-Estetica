@@ -21109,7 +21109,7 @@ document.addEventListener("DOMContentLoaded",function(){
 <script>
 /* v25: proteção contra dois aparelhos marcarem o mesmo horário + versão no menu */
 (function(){
-  var VERSAO_TELA="v40";
+  var VERSAO_TELA="v41";
   var DATA_VERSAO="21/12/2026";
 
   /* ---------- Versão no menu ---------- */
@@ -23125,6 +23125,7 @@ document.addEventListener("DOMContentLoaded",function(){
     montarRapido();
     var f=el("rapForm"), b=el("rapAbrir"); if(!f) return;
     f.style.display="block"; if(b) b.style.display="none"; avisoRap("");
+    var resLista=el("resultadoBuscaAgendaPaciente"); if(resLista) resLista.innerHTML="";
     var busca=String((el("buscaAgendaPaciente")||{}).value||"").trim();
     if(busca && !el("rapNome").value){ if(/\d{6,}/.test(dig(busca)) && !/[a-z]/i.test(busca)) el("rapWhats").value=busca; else el("rapNome").value=busca; }
     try{ el("rapWhats").dispatchEvent(new Event("input")); }catch(e){}

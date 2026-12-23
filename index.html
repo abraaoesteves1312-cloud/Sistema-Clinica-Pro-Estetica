@@ -21109,7 +21109,7 @@ document.addEventListener("DOMContentLoaded",function(){
 <script>
 /* v25: proteção contra dois aparelhos marcarem o mesmo horário + versão no menu */
 (function(){
-  var VERSAO_TELA="v41";
+  var VERSAO_TELA="v42";
   var DATA_VERSAO="21/12/2026";
 
   /* ---------- Versão no menu ---------- */
@@ -23384,6 +23384,258 @@ document.addEventListener("DOMContentLoaded",function(){
     ".rap-aval{text-decoration:none;text-align:center;font-weight:700;font-size:14px;display:inline-flex;align-items:center;justify-content:center;gap:4px}.rap-incompleto .btn-main{width:auto;margin:0;padding:10px 18px}"+
     ".rap-aval.rap-aval-feito{opacity:.75}"+
     "@media(max-width:640px){.rap-campos{grid-template-columns:1fr}}";
+  document.head.appendChild(css);
+})();
+</script>
+
+<script>
+/* v42 - Ficha de cadastro e anamnese que a paciente preenche pelo celular (ficha.html) */
+(function(){
+  var PAGINA="ficha.html";
+  var URL_PUBLICA="https://abraaoesteves1312-cloud.github.io/Sistema-Clinica-Pro-Estetica/";
+  var recurso=null; /* o SQL da v42 já foi rodado no Supabase? */
+  var CH_TOK="gepV2_fichasTokens", CH_VISTOS="gepV2_fichasVistas";
+
+  function G(k){ try{ var v=get(k); return Array.isArray(v)?v:[]; }catch(e){ return []; } }
+  function el(id){ return document.getElementById(id); }
+  function esc(t){ return String(t==null?"":t).replace(/[&<>"']/g,function(c){ return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]; }); }
+  function dig(t){ return String(t||"").replace(/\D/g,""); }
+  function norm(v){ return String(v||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().replace(/\s+/g," ").trim(); }
+  function conf(){ try{ return configSistema()||{}; }catch(e){ return {}; } }
+  function online(){ try{ var o=configOnlineSistema(); return (o && o.ativo && o.clinicId && clienteSupabaseSistema()) ? o : null; }catch(e){ return null; } }
+  function db(){ try{ return clienteSupabaseSistema(); }catch(e){ return null; } }
+  function E(s){ try{ return emojiWhatsSistema(s); }catch(e){ return ""; } }
+  function lerJ(k,pad){ try{ return JSON.parse(localStorage.getItem(k)||"")||pad; }catch(e){ return pad; } }
+  function gravarJ(k,v){ try{ localStorage.setItem(k,JSON.stringify(v)); }catch(e){} }
+  function base(){ try{ if(/^https?:$/.test(location.protocol)) return location.origin+location.pathname.replace(/[^\/]*$/,""); }catch(e){} return URL_PUBLICA; }
+  function novoToken(){ var b=new Uint8Array(16); (window.crypto||window.msCrypto).getRandomValues(b); return Array.prototype.map.call(b,function(x){ return ("0"+x.toString(16)).slice(-2); }).join(""); }
+  function ativo(p){ try{ return pacienteAtivoSistema(p); }catch(e){ return true; } }
+  function pacientePorNome(nome){ var n=norm(nome); return G("pacientes").find(function(p){ return ativo(p) && norm(p.nome)===n; }) || null; }
+  function precisaFicha(p){ return !!p && !dig(p.cpf) && !String(p.nasc||p.nascimento||"").trim(); }
+  function primeiroNome(n){ var s=String(n||"").trim().split(/\s+/)[0]||""; return s?s.charAt(0).toUpperCase()+s.slice(1).toLowerCase():""; }
+  function dataBR(iso){ var m=String(iso||"").match(/^(\d{4})-(\d{2})-(\d{2})/); return m?m[3]+"/"+m[2]+"/"+m[1]:""; }
+
+  window.verificarFichaPacienteSistema=async function(){
+    if(recurso!==null) return recurso;
+    var o=online(); if(!o) return false;
+    try{
+      var r=await db().rpc("ver_ficha",{p_token:"verificacao"});
+      if(r && r.error){ var c=String(r.error.code||""), m=String(r.error.message||""); recurso=!(c==="PGRST202"||c==="42883"||/could not find|does not exist/i.test(m)); }
+      else recurso=true;
+    }catch(e){ return false; }
+    return recurso;
+  };
+
+  /* ---------- cria (ou reaproveita) o link da ficha da paciente ---------- */
+  var pendentesEnvio=[];
+  async function enviarPendentes(){
+    var o=online(); if(!o || !pendentesEnvio.length) return;
+    var lista=pendentesEnvio.splice(0);
+    for(var i=0;i<lista.length;i++){
+      var x=lista[i];
+      try{
+        var r=await db().from("patient_forms").insert({clinic_id:o.clinicId,token:x.token,patient_local_id:x.pid,patient_name:x.nome,info:x.info});
+        if(r && r.error && !/duplicate|23505/i.test(String(r.error.code||"")+String(r.error.message||""))){ console.warn("Ficha (criar link):",r.error.message); pendentesEnvio.push(x); }
+      }catch(e){ pendentesEnvio.push(x); }
+    }
+    if(pendentesEnvio.length) setTimeout(enviarPendentes,15000);
+  }
+  window.prepararLinkFichaSistema=function(p){
+    if(recurso!==true || !online() || !p) return "";
+    var mapa=lerJ(CH_TOK,{}), pid=String(p.id||""), atual=mapa[pid];
+    var dias=atual ? (Date.now()-new Date(atual.em).getTime())/864e5 : 99;
+    if(!atual || dias>25){
+      var c=conf();
+      atual={token:novoToken(),em:new Date().toISOString()};
+      mapa[pid]=atual; gravarJ(CH_TOK,mapa);
+      pendentesEnvio.push({token:atual.token,pid:pid,nome:String(p.nome||""),info:{clinica:String(c.clinica||""),whats:dig(c.whats)}});
+      enviarPendentes();
+    }
+    return base()+PAGINA+"?t="+atual.token;
+  };
+  window.mensagemFichaSistema=function(p,link){
+    var c=String(conf().clinica||"").trim(), pn=primeiroNome(p&&p.nome);
+    return "Olá"+(pn?", "+pn:"")+"!"+E(" 😊")+"\n\n"+
+      "Para agilizar seu atendimento"+(c?" na *"+c+"*":"")+", preencha sua *ficha de cadastro e saúde* antes da consulta. Leva uns 5 minutos:\n"+link+"\n\n"+
+      "_Seus dados vão direto para a clínica, com segurança._";
+  };
+
+  /* ---------- link da ficha junto da mensagem de confirmação ---------- */
+  var msgConfBase=window.mensagemConfirmacaoLinkSistema;
+  if(typeof msgConfBase==="function"){
+    window.mensagemConfirmacaoLinkSistema=function(a,link){
+      var t=msgConfBase.apply(this,arguments);
+      try{
+        var p=pacientePorNome(a&&a.paciente);
+        if(precisaFicha(p)){
+          var lf=window.prepararLinkFichaSistema(p);
+          if(lf) t+="\n\n"+E("📋 ")+"*Antes da consulta, preencha sua ficha de cadastro e saúde (uns 5 minutos):*\n"+lf;
+        }
+      }catch(e){ console.warn("Ficha na confirmação:",e); }
+      return t;
+    };
+  }
+
+  /* ---------- botão "📋 Ficha" na agenda do Início ---------- */
+  function idDaLinha(linha){
+    var b=linha && linha.querySelector('[onclick*="iniConfirmouSistema"],[onclick*="iniAtendidoSistema"],[onclick*="iniFaltouSistema"]');
+    var m=b && /ini(?:Confirmou|Atendido|Faltou)Sistema\('([^']*)'\)/.exec(b.getAttribute("onclick")||"");
+    return m?m[1]:"";
+  }
+  window.addEventListener("click",function(ev){
+    try{
+      var a=ev.target && ev.target.closest ? ev.target.closest("a.fch-btn") : null; if(!a) return;
+      var p=pacientePorNome(decodeURIComponent(a.getAttribute("data-pac")||""));
+      var link=window.prepararLinkFichaSistema(p);
+      if(!link){ ev.preventDefault(); alert("Não foi possível criar o link da ficha agora. Confira se o sistema está conectado ao online e tente de novo."); return; }
+      var u=new URL(a.href); u.searchParams.set("text",window.mensagemFichaSistema(p,link)); a.href=u.toString();
+      var mapa=lerJ(CH_TOK,{}); if(mapa[String(p.id)]){ mapa[String(p.id)].enviadoEm=new Date().toISOString(); gravarJ(CH_TOK,mapa); }
+      setTimeout(function(){ a.innerHTML="📋 Ficha enviada"; a.classList.add("fch-enviada"); },300);
+    }catch(e){ console.warn("Ficha (botão):",e); }
+  },true);
+  function decorarInicio(){
+    var box=el("inicioV22"); if(!box || recurso!==true) return;
+    var porId={}; G("agenda").forEach(function(a){ porId[String(a.id)]=a; });
+    var mapa=lerJ(CH_TOK,{});
+    [].forEach.call(box.querySelectorAll(".ini-ag:not(.feito):not(.faltou):not(.cfm-linha-cancelada)"),function(linha){
+      if(linha.querySelector(".fch-btn")) return;
+      var a=porId[idDaLinha(linha)]; if(!a) return;
+      var p=pacientePorNome(a.paciente); if(!precisaFicha(p)) return;
+      var w=dig(p.whats||p.tel); if(w.length<10) return;
+      var ja=mapa[String(p.id)] && mapa[String(p.id)].enviadoEm;
+      var acoes=linha.querySelector(".ini-ag-acoes"); if(!acoes) return;
+      acoes.insertAdjacentHTML("afterbegin",'<a class="btn-light fch-btn'+(ja?" fch-enviada":"")+'" target="_blank" rel="noopener" data-pac="'+encodeURIComponent(p.nome)+'" href="https://wa.me/55'+w+'" title="Mandar para a paciente o link da ficha de cadastro e saúde">'+(ja?"📋 Ficha enviada":"📋 Enviar ficha")+'</a>');
+    });
+  }
+
+  /* ---------- traz as fichas preenchidas para o sistema ---------- */
+  var MAPA_CAD=["cpf","nasc","email","cep","rua","numero","complemento","bairro","cidade","uf","estadoCivil","profissao","emergNome","emergParentesco","emergTel","indicacao","whats"];
+  function aplicarUma(f){
+    var r=f.response||{}, cad=r.cadastro||{}, an=r.anamnese||{};
+    var lista=G("pacientes");
+    var p=lista.find(function(x){ return String(x.id)===String(f.patient_local_id||""); }) || lista.find(function(x){ return ativo(x) && norm(x.nome)===norm(f.patient_name); });
+    var notas=[];
+    if(!p){
+      p={id:Date.now(),nome:cad.nome||f.patient_name||"Paciente",tel:"",whats:cad.whats||"",obs:""};
+      try{ p.numeroAtendimento=gerarNumeroAtendimentoPaciente(lista.length+1); }catch(e){}
+      try{ var esc0=escopoClinicaAtualSistema(); if(esc0 && esc0!==escopoAdminGeralSistema) p.clinicScope=esc0; }catch(e){}
+      lista.push(p);
+    }
+    var cpfOutro=dig(cad.cpf) && lista.find(function(x){ return x!==p && ativo(x) && dig(x.cpf)===dig(cad.cpf); });
+    MAPA_CAD.forEach(function(k){
+      var novo=String(cad[k]||"").trim(); if(!novo) return;
+      if(k==="cpf" && cpfOutro){ notas.push("CPF informado ("+novo+") já está no cadastro de "+cpfOutro.nome+". Confira se é a mesma pessoa."); return; }
+      if(!String(p[k]||"").trim()) p[k]=novo;
+    });
+    if(!String(p.emergencia||"").trim() && p.emergNome) p.emergencia=p.emergNome;
+    if(cad.nome && norm(cad.nome)!==norm(p.nome)) notas.push("Nome completo informado pela paciente: "+cad.nome);
+    if(notas.length) p.obs=[String(p.obs||"").trim(),notas.join(" ")].filter(Boolean).join("\n");
+    p.fichaRecebidaEm=f.responded_at||new Date().toISOString();
+    try{ set("pacientes",lista); }catch(e){}
+    try{ if(typeof sincronizarPacienteOnlineSistema==="function") sincronizarPacienteOnlineSistema(p).catch(function(){}); }catch(e){}
+
+    var he=an.historicoEstetico||{};
+    var registro={
+      id:Date.now()+Math.floor(Math.random()*1000), paciente:p.nome,
+      pacienteId:String(p.id), pacienteOnlineId:p.onlineId?String(p.onlineId):"",
+      data:String(f.responded_at||new Date().toISOString()).slice(0,10),
+      queixa:an.queixa||"", objetivo:an.objetivo||"",
+      historicoEstetico:{fez:he.fez||"",procedimento:he.procedimento||"",procedimentos:"",data:"",local:"",profissional:"",teveIntercorrencia:he.teveIntercorrencia||"",intercorrencia:he.intercorrencia||""},
+      fototipo:"", tipoPele:"", checks:[], historicoSaude:an.historicoSaude||{}, avaliacaoCorporal:{},
+      melasma:"", acne:"", flacidez:"", celulite:"", peso:"", altura:"",
+      med:an.med||"", hab:an.hab||"",
+      obs:"📋 Preenchida pela paciente pelo link em "+dataBR(f.responded_at)+". Autorizou o uso dos dados conforme a LGPD.",
+      declaracaoVeracidade:true, declaracaoTexto:"Declaro que todas as informações fornecidas nesta anamnese são verdadeiras e completas.",
+      assinatura:typeof r.assinatura==="string" && /^data:image\//.test(r.assinatura) ? r.assinatura : "",
+      origem:"link"
+    };
+    var ans=G("anamnese"); ans.push(registro); try{ set("anamnese",ans); }catch(e){}
+    try{ sincronizarModuloAposSalvarSistema("pacientes"); }catch(e){}
+    try{ sincronizarModuloAposSalvarSistema("prontuario"); }catch(e){}
+    return p;
+  }
+  var rodando=false, recentes=[];
+  window.aplicarFichasPacientesSistema=async function(){
+    if(rodando) return; var o=online(); if(!o) return;
+    if(await window.verificarFichaPacienteSistema()!==true) return;
+    rodando=true;
+    try{
+      var desde=new Date(Date.now()-7*864e5).toISOString();
+      var r=await db().from("patient_forms").select("id,token,patient_local_id,patient_name,response,responded_at,applied_at").eq("clinic_id",o.clinicId).not("responded_at","is",null).gte("responded_at",desde).order("responded_at",{ascending:true});
+      if(r.error){ console.warn("Fichas:",r.error.message); return; }
+      var mudou=false;
+      for(var i=0;i<(r.data||[]).length;i++){
+        var f=r.data[i];
+        if(!f.applied_at){
+          /* "reserva" a ficha antes de aplicar, para dois aparelhos não importarem a mesma */
+          var c=await db().from("patient_forms").update({applied_at:new Date().toISOString()}).eq("id",f.id).is("applied_at",null).select("id");
+          if(c.error || !(c.data||[]).length) continue;
+          try{ aplicarUma(f); mudou=true; }
+          catch(e){ console.warn("Ficha (aplicar):",e); try{ await db().from("patient_forms").update({applied_at:null}).eq("id",f.id); }catch(_){} }
+        }
+      }
+      recentes=(r.data||[]).map(function(f){ return {id:f.id,nome:f.patient_name,em:f.responded_at}; });
+      if(mudou){ try{ atualizarTudo(); }catch(e){} }
+      try{ window.renderInicioSistema(); }catch(e){}
+      agendar();
+    }catch(e){ console.warn("Fichas:",e); }
+    finally{ rodando=false; }
+  };
+  var baixarBase=window.baixarAgendaOnlineSistema;
+  if(typeof baixarBase==="function"){
+    window.baixarAgendaOnlineSistema=async function(){
+      var r=await baixarBase.apply(this,arguments);
+      try{ window.aplicarFichasPacientesSistema(); }catch(e){}
+      return r;
+    };
+    try{ baixarAgendaOnlineSistema=window.baixarAgendaOnlineSistema; }catch(e){}
+  }
+  setTimeout(function(){ window.aplicarFichasPacientesSistema(); },6000);
+  setInterval(function(){ if(document.visibilityState!=="hidden"){ enviarPendentes(); window.aplicarFichasPacientesSistema(); } },90000);
+
+  /* ---------- aviso no Início ---------- */
+  window.marcarFichasVistasSistema=function(){
+    var v=lerJ(CH_VISTOS,{}); recentes.forEach(function(f){ v[f.id]=1; }); gravarJ(CH_VISTOS,v);
+    var c=el("fchAvisoInicio"); if(c) c.remove();
+  };
+  window.abrirFichaRecebidaSistema=function(nome){
+    try{ abrirPacienteLocalizado(decodeURIComponent(nome),"prontuario"); }catch(e){}
+  };
+  function avisoInicio(){
+    var box=el("inicioV22"); if(!box) return;
+    var v=lerJ(CH_VISTOS,{});
+    var novos=recentes.filter(function(f){ return !v[f.id]; });
+    var atual=el("fchAvisoInicio");
+    var chave=novos.map(function(f){ return f.id; }).join(",");
+    if(!novos.length){ if(atual) atual.remove(); return; }
+    if(atual && atual.getAttribute("data-k")===chave) return;
+    if(atual) atual.remove();
+    var itens=novos.map(function(f){
+      var p=G("pacientes").find(function(x){ return norm(x.nome)===norm(f.nome); });
+      var nome=p?p.nome:f.nome;
+      return '<li><b>'+esc(nome)+'</b> preencheu a ficha em '+esc(dataBR(f.em))+' <button type="button" class="btn-light fch-mini" onclick="abrirFichaRecebidaSistema(\''+encodeURIComponent(nome).replace(/'/g,"%27")+'\')">Abrir central</button></li>';
+    }).join("");
+    var html='<div id="fchAvisoInicio" data-k="'+chave+'" class="fch-aviso"><div><b>📋 Fichas preenchidas pelas pacientes</b><span>Os dados já entraram no cadastro e na anamnese de cada uma.</span><ul>'+itens+'</ul></div><button type="button" class="btn-light" onclick="marcarFichasVistasSistema()">Ok, já vi</button></div>';
+    var grade=box.querySelector(".ini-grade");
+    if(grade) grade.insertAdjacentHTML("beforebegin",html); else box.insertAdjacentHTML("beforeend",html);
+  }
+
+  /* ---------- etiqueta na Central: anamnese veio pelo link ---------- */
+  var pend=false;
+  function agendar(){ if(pend) return; pend=true; requestAnimationFrame(function(){ pend=false; try{ decorarInicio(); }catch(e){ console.warn("Ficha (Início):",e); } try{ avisoInicio(); }catch(e){ console.warn("Ficha (aviso):",e); } }); }
+  function observar(){
+    var d=el("dashboard"); if(!d){ setTimeout(observar,1000); return; }
+    new MutationObserver(agendar).observe(d,{childList:true,subtree:true});
+    agendar();
+  }
+  observar();
+  setTimeout(function(){ window.verificarFichaPacienteSistema().then(agendar); },4000);
+
+  var css=document.createElement("style");
+  css.textContent=".fch-btn{text-decoration:none;text-align:center;font-weight:700}.fch-enviada{opacity:.7}"+
+    ".fch-aviso{display:flex;gap:14px;align-items:flex-start;justify-content:space-between;background:#eef7f0;border:1px solid #bfdcc6;border-radius:16px;padding:14px 18px;margin:0 0 16px}"+
+    ".fch-aviso span{display:block;font-size:13px;color:#4c6b55;margin-top:2px}.fch-aviso ul{margin:8px 0 0;padding-left:18px}.fch-aviso li{margin:4px 0}"+
+    ".fch-mini{padding:4px 10px!important;font-size:12px!important;margin-left:6px}";
   document.head.appendChild(css);
 })();
 </script>

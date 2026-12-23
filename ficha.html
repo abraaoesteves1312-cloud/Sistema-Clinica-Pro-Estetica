@@ -1,0 +1,275 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<meta name="referrer" content="no-referrer">
+<title>Sua ficha de atendimento</title>
+<meta name="description" content="Preencha seu cadastro e sua ficha de saúde antes da consulta.">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Gestão Estética Pro">
+<meta property="og:title" content="Preencha sua ficha antes da consulta">
+<meta property="og:description" content="Leva poucos minutos e agiliza seu atendimento.">
+<meta property="og:image" content="https://abraaoesteves1312-cloud.github.io/Sistema-Clinica-Pro-Estetica/confirmar-logo.jpg">
+<meta property="og:image:width" content="600">
+<meta property="og:image:height" content="600">
+<link rel="icon" href="confirmar-logo.jpg">
+<style>
+  *{box-sizing:border-box}
+  body{margin:0;font-family:-apple-system,"Segoe UI",Roboto,Arial,sans-serif;background:#f7efe7;color:#2b2118;padding:16px}
+  .cartao{width:100%;max-width:560px;margin:0 auto;background:#fffaf6;border-radius:22px;box-shadow:0 12px 36px rgba(80,50,20,.12);padding:24px 20px 28px}
+  .logo{display:block;width:120px;height:120px;object-fit:contain;margin:-8px auto 4px}
+  .clinica{font-size:13px;letter-spacing:.08em;text-transform:uppercase;color:#9a6524;font-weight:700;margin:0 0 6px;text-align:center}
+  h1{font-size:24px;margin:0 0 8px;line-height:1.2;text-align:center}
+  .intro{font-size:15px;line-height:1.5;color:#5a4a3c;text-align:center;margin:0 0 18px}
+  .passos{display:flex;gap:6px;margin:0 0 18px}
+  .passos i{flex:1;height:6px;border-radius:99px;background:#ead9c6}
+  .passos i.on{background:#c9944a}
+  h2{font-size:19px;margin:6px 0 4px;color:#7a4f1c}
+  .sub{font-size:14px;color:#7a6a5c;margin:0 0 14px}
+  label.c{display:block;font-size:14px;font-weight:600;margin:0 0 12px}
+  label.c span.opc{font-weight:400;color:#8a7a6c}
+  input,select,textarea{display:block;width:100%;font:inherit;font-size:16px;margin-top:5px;padding:12px;border:1px solid #dcc9b5;border-radius:12px;background:#fff;color:#2b2118}
+  textarea{min-height:70px;resize:vertical}
+  input:focus,select:focus,textarea:focus{outline:2px solid #e7c79a;border-color:#c9944a}
+  .dupla{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+  .dupla.c13{grid-template-columns:1fr 2fr}
+  .perg{background:#fff;border:1px solid #ead9c6;border-radius:14px;padding:12px;margin:0 0 10px}
+  .perg b{display:block;font-size:15px;margin-bottom:8px}
+  .sn{display:flex;gap:8px}
+  .sn label{flex:1;display:flex;align-items:center;justify-content:center;gap:6px;border:1px solid #dcc9b5;border-radius:10px;padding:10px;font-size:15px;cursor:pointer;background:#fffaf6}
+  .sn input{display:none}
+  .sn label.marcado{background:#c9944a;border-color:#c9944a;color:#fff;font-weight:700}
+  .perg input.obs{display:none;margin-top:8px}
+  .perg.sim input.obs{display:block}
+  .perg.falta{border-color:#d9534f;background:#fff6f5}
+  .botoes{display:flex;gap:10px;margin-top:18px}
+  button{font:inherit;font-size:17px;font-weight:700;border:0;border-radius:14px;padding:15px;cursor:pointer;flex:1}
+  .prim{background:#2f8a4e;color:#fff}
+  .sec{background:#fff;color:#7a4f1c;border:2px solid #e2cdb4;flex:0 0 34%}
+  button:disabled{opacity:.6;cursor:default}
+  .aviso{font-size:14px;color:#a3332b;margin:10px 0 0;min-height:18px}
+  .assin{border:2px dashed #c9944a;border-radius:14px;background:#fff;touch-action:none;display:block;width:100%;height:170px}
+  .limpar{background:none;border:0;color:#9a6524;font-size:14px;padding:6px 0;flex:none;text-decoration:underline}
+  .check{display:flex;gap:10px;align-items:flex-start;font-size:14px;line-height:1.45;margin:0 0 12px;font-weight:400}
+  .check input{width:22px;height:22px;flex:0 0 22px;margin:1px 0 0}
+  .msg{font-size:17px;line-height:1.5;margin:0;text-align:center}
+  .erro{color:#a3332b}
+  .rodape{font-size:12px;color:#8a7a6c;margin:22px 0 0;text-align:center}
+  .etapa{display:none}.etapa.on{display:block}
+  @media(max-width:380px){.dupla{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<main class="cartao"><img class="logo" src="confirmar-logo.jpg" alt=""><div id="tela"><p class="msg">Carregando sua ficha...</p></div></main>
+<script>
+(function(){
+  var URL_SB="https://yjyqhuwmcmtdgutfzxaw.supabase.co";
+  var CHAVE="sb_publishable_tvHWPhWbj4dU51HFpE153g_xUC1o-jg";
+  var tela=document.getElementById("tela");
+  var token=new URLSearchParams(location.search).get("t")||"";
+  var info=null, etapa=0, temAssinatura=false;
+  var SAUDE=[
+    ["alergias","Possui alergias?","Qual alergia?"],
+    ["medicamentos","Usa medicamentos?","Quais medicamentos?"],
+    ["doencas","Tem alguma doença pré-existente?","Qual doença?"],
+    ["gestante","Está gestante ou amamentando?","Observação"],
+    ["queloide","Tem histórico de queloide (cicatriz alta)?","Observação"],
+    ["anticoagulante","Usa anticoagulante (afina o sangue)?","Qual medicamento?"],
+    ["diabetes","Tem diabetes, pressão alta ou doença autoimune?","Qual condição?"],
+    ["herpes","Tem herpes ativa ou que volta com frequência?","Observação"],
+    ["cirurgia","Fez alguma cirurgia recente?","Qual cirurgia e quando?"],
+    ["marcapasso","Tem marca-passo ou implante metálico?","Qual?"],
+    ["acidos","Usa ácidos ou cremes fortes na pele?","Qual produto?"]
+  ];
+
+  function esc(t){ return String(t==null?"":t).replace(/[&<>"']/g,function(c){ return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]; }); }
+  function el(id){ return document.getElementById(id); }
+  function v(id){ var e=el(id); return e?String(e.value||"").trim():""; }
+  function dig(t){ return String(t||"").replace(/\D/g,""); }
+  function rpc(nome,corpo){
+    return fetch(URL_SB+"/rest/v1/rpc/"+nome,{method:"POST",headers:{"apikey":CHAVE,"Authorization":"Bearer "+CHAVE,"Content-Type":"application/json"},body:JSON.stringify(corpo)})
+      .then(function(r){ if(!r.ok) throw new Error("http "+r.status); return r.json(); });
+  }
+  function invalido(){ tela.innerHTML='<h1>Link não está mais válido</h1><p class="msg">Este link venceu ou já não existe. Se precisar, peça um novo para a clínica.</p>'; }
+  function cpfValido(c){
+    c=dig(c); if(c.length!==11||/^(\d)\1+$/.test(c)) return false;
+    for(var t=9;t<11;t++){ var s=0; for(var i=0;i<t;i++) s+=c[i]*((t+1)-i); var d=((10*s)%11)%10; if(+c[t]!==d) return false; }
+    return true;
+  }
+  function campo(id,rot,attrs,opc){ return '<label class="c">'+rot+(opc?' <span class="opc">(opcional)</span>':'')+'<input id="'+id+'" '+(attrs||"")+'></label>'; }
+
+  function montar(){
+    var pn=info.primeiro_nome?String(info.primeiro_nome).toLowerCase():"";
+    pn=pn?pn.charAt(0).toUpperCase()+pn.slice(1):"";
+    var perguntas=SAUDE.map(function(q){
+      return '<div class="perg" data-k="'+q[0]+'"><b>'+q[1]+'</b><div class="sn">'+
+        '<label><input type="radio" name="s_'+q[0]+'" value="Sim">Sim</label>'+
+        '<label><input type="radio" name="s_'+q[0]+'" value="Não">Não</label></div>'+
+        '<input class="obs" id="o_'+q[0]+'" placeholder="'+q[2]+'"></div>';
+    }).join("");
+    tela.innerHTML=(info.clinica?'<p class="clinica">'+esc(info.clinica)+'</p>':"")+
+      '<h1>Olá'+(pn?", "+esc(pn):"")+'!</h1>'+
+      '<p class="intro">Preencha sua ficha antes da consulta. Leva uns 5 minutos e deixa seu atendimento mais rápido e seguro.</p>'+
+      '<div class="passos"><i></i><i></i><i></i></div>'+
+      /* ETAPA 1 */
+      '<section class="etapa" data-e="0"><h2>1. Seus dados</h2><p class="sub">Usados só pela clínica, para o seu cadastro.</p>'+
+        campo("fNome","Nome completo",'autocomplete="name"')+
+        '<div class="dupla">'+campo("fCpf","CPF",'inputmode="numeric" placeholder="000.000.000-00" maxlength="14"')+campo("fNasc","Data de nascimento",'type="date"')+'</div>'+
+        '<div class="dupla">'+campo("fWhats","WhatsApp",'inputmode="tel" placeholder="(00) 00000-0000" maxlength="15"')+campo("fEmail","E-mail",'type="email" inputmode="email" autocomplete="email"',true)+'</div>'+
+        '<div class="dupla c13">'+campo("fCep","CEP",'inputmode="numeric" placeholder="00000-000" maxlength="9"')+campo("fRua","Rua")+'</div>'+
+        '<div class="dupla">'+campo("fNumero","Número")+campo("fComp","Complemento","",true)+'</div>'+
+        '<div class="dupla">'+campo("fBairro","Bairro")+campo("fCidade","Cidade")+'</div>'+
+        '<div class="dupla">'+campo("fUf","Estado (UF)",'maxlength="2"')+
+          '<label class="c">Estado civil <span class="opc">(opcional)</span><select id="fCivil"><option value=""></option><option>Solteira(o)</option><option>Casada(o)</option><option>União estável</option><option>Divorciada(o)</option><option>Viúva(o)</option></select></label></div>'+
+        campo("fProf","Profissão","",true)+
+        '<h2 style="margin-top:14px">Contato de emergência</h2><p class="sub">Alguém para a clínica chamar se precisar.</p>'+
+        campo("fEmNome","Nome")+
+        '<div class="dupla">'+campo("fEmPar","Parentesco",'placeholder="Ex.: mãe, marido"')+campo("fEmTel","Telefone",'inputmode="tel" placeholder="(00) 00000-0000" maxlength="15"')+'</div>'+
+        '<label class="c">Como conheceu a clínica? <span class="opc">(opcional)</span><select id="fInd"><option value=""></option><option>Instagram</option><option>Indicação de amiga(o)</option><option>Google</option><option>Já sou paciente</option><option>Outro</option></select></label>'+
+      '</section>'+
+      /* ETAPA 2 */
+      '<section class="etapa" data-e="1"><h2>2. Sua saúde</h2><p class="sub">Essas respostas ajudam a profissional a escolher o tratamento com segurança.</p>'+
+        '<label class="c">O que mais te incomoda hoje? (queixa principal)<textarea id="fQueixa" placeholder="Ex.: manchas no rosto, rugas na testa..."></textarea></label>'+
+        '<label class="c">Qual resultado você espera? <span class="opc">(opcional)</span><textarea id="fObjetivo"></textarea></label>'+
+        perguntas+
+        '<label class="c">Remédios, vitaminas ou suplementos que usa <span class="opc">(opcional)</span><textarea id="fMed"></textarea></label>'+
+        '<label class="c">Hábitos: sono, água, sol, cigarro, álcool, atividade física <span class="opc">(opcional)</span><textarea id="fHab"></textarea></label>'+
+        '<div class="perg" data-k="estetico"><b>Já fez algum procedimento estético?</b><div class="sn">'+
+          '<label><input type="radio" name="s_estetico" value="Sim">Sim</label><label><input type="radio" name="s_estetico" value="Não">Não</label></div>'+
+          '<input class="obs" id="o_estetico" placeholder="Qual procedimento e quando?">'+
+        '</div>'+
+        '<div class="perg" data-k="intercorrencia"><b>Já teve alguma reação ou problema em procedimento estético?</b><div class="sn">'+
+          '<label><input type="radio" name="s_intercorrencia" value="Sim">Sim</label><label><input type="radio" name="s_intercorrencia" value="Não">Não</label></div>'+
+          '<input class="obs" id="o_intercorrencia" placeholder="O que aconteceu?">'+
+        '</div>'+
+      '</section>'+
+      /* ETAPA 3 */
+      '<section class="etapa" data-e="2"><h2>3. Confirmação</h2><p class="sub">Assine com o dedo no quadro abaixo.</p>'+
+        '<canvas id="fAssin" class="assin"></canvas><button type="button" class="limpar" id="fLimpar">Apagar assinatura</button>'+
+        '<label class="check" style="margin-top:12px"><input type="checkbox" id="fVerdade"><span>Declaro que todas as informações que preenchi são verdadeiras e completas.</span></label>'+
+        '<label class="check"><input type="checkbox" id="fLgpd"><span>Autorizo a clínica a guardar e usar estes dados, inclusive os de saúde, somente para o meu atendimento, conforme a LGPD. Posso pedir para corrigir ou apagar meus dados quando quiser.</span></label>'+
+      '</section>'+
+      '<p class="aviso" id="fAviso"></p>'+
+      '<div class="botoes"><button type="button" class="sec" id="fVoltar">Voltar</button><button type="button" class="prim" id="fSeguir">Continuar</button></div>'+
+      '<p class="rodape">Seus dados vão direto para a clínica.</p>';
+
+    if(info.whats){ /* não preenche nada automaticamente: a paciente digita */ }
+    [].forEach.call(document.querySelectorAll(".sn input"),function(r){
+      r.addEventListener("change",function(){
+        var p=r.closest(".perg");
+        [].forEach.call(p.querySelectorAll(".sn label"),function(l){ l.classList.toggle("marcado",l.querySelector("input").checked); });
+        p.classList.toggle("sim",r.value==="Sim"); p.classList.remove("falta");
+      });
+    });
+    mascara("fCpf",function(d){ d=d.slice(0,11); return d.replace(/(\d{3})(\d)/,"$1.$2").replace(/(\d{3})(\d)/,"$1.$2").replace(/(\d{3})(\d{1,2})$/,"$1-$2"); });
+    mascara("fWhats",tel); mascara("fEmTel",tel);
+    mascara("fCep",function(d){ d=d.slice(0,8); return d.length>5?d.slice(0,5)+"-"+d.slice(5):d; });
+    el("fCep").addEventListener("input",function(){ if(dig(v("fCep")).length===8) buscarCep(); });
+    el("fUf").addEventListener("input",function(){ el("fUf").value=el("fUf").value.toUpperCase().replace(/[^A-Z]/g,""); });
+    tela.addEventListener("input",function(){ el("fAviso").innerText=""; }); tela.addEventListener("change",function(){ el("fAviso").innerText=""; });
+    el("fVoltar").onclick=function(){ ir(etapa-1); };
+    el("fSeguir").onclick=seguir;
+    iniciarAssinatura();
+    ir(0);
+  }
+  function tel(d){ d=d.slice(0,11); if(d.length>10) return "("+d.slice(0,2)+") "+d.slice(2,7)+"-"+d.slice(7); if(d.length>6) return "("+d.slice(0,2)+") "+d.slice(2,6)+"-"+d.slice(6); if(d.length>2) return "("+d.slice(0,2)+") "+d.slice(2); return d; }
+  function mascara(id,fn){ var i=el(id); i.addEventListener("input",function(){ i.value=fn(dig(i.value)); }); }
+  function buscarCep(){
+    fetch("https://viacep.com.br/ws/"+dig(v("fCep"))+"/json/").then(function(r){ return r.json(); }).then(function(d){
+      if(!d||d.erro) return;
+      if(d.logradouro) el("fRua").value=d.logradouro; if(d.bairro) el("fBairro").value=d.bairro;
+      if(d.localidade) el("fCidade").value=d.localidade; if(d.uf) el("fUf").value=d.uf;
+      el("fNumero").focus();
+    }).catch(function(){});
+  }
+  function ir(n){
+    if(n<0) return; etapa=n;
+    [].forEach.call(document.querySelectorAll(".etapa"),function(s){ s.classList.toggle("on",+s.getAttribute("data-e")===n); });
+    [].forEach.call(document.querySelectorAll(".passos i"),function(p,i){ p.classList.toggle("on",i<=n); });
+    el("fVoltar").style.display=n===0?"none":"";
+    el("fSeguir").innerText=n===2?"Enviar ficha":"Continuar";
+    el("fAviso").innerText="";
+    if(n===2) setTimeout(ajustarCanvas,30);
+    window.scrollTo(0,0);
+  }
+  function aviso(t,foco){ el("fAviso").innerText=t; if(foco){ try{ foco.scrollIntoView({behavior:"smooth",block:"center"}); if(foco.focus) foco.focus(); }catch(e){} } }
+  function validar(){
+    if(etapa===0){
+      if(v("fNome").split(/\s+/).length<2) return aviso("Digite seu nome completo.",el("fNome"));
+      if(!cpfValido(v("fCpf"))) return aviso("Confira o CPF: parece que tem algum número errado.",el("fCpf"));
+      if(!v("fNasc")) return aviso("Informe sua data de nascimento.",el("fNasc"));
+      var a=+v("fNasc").slice(0,4), hoje=new Date().getFullYear(); if(a<1900||a>hoje) return aviso("Confira a data de nascimento.",el("fNasc"));
+      if(dig(v("fWhats")).length<10) return aviso("Digite seu WhatsApp com DDD.",el("fWhats"));
+      if(v("fEmail") && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v("fEmail"))) return aviso("Confira o e-mail.",el("fEmail"));
+      if(!v("fRua")||!v("fNumero")||!v("fCidade")) return aviso("Preencha o endereço (rua, número e cidade).",el(!v("fRua")?"fRua":!v("fNumero")?"fNumero":"fCidade"));
+      if(!v("fEmNome")||dig(v("fEmTel")).length<10) return aviso("Preencha o contato de emergência (nome e telefone com DDD).",el(!v("fEmNome")?"fEmNome":"fEmTel"));
+      return true;
+    }
+    if(etapa===1){
+      if(!v("fQueixa")) return aviso("Conte o que mais te incomoda hoje.",el("fQueixa"));
+      var falta=null;
+      [].forEach.call(document.querySelectorAll(".perg"),function(p){ if(!p.querySelector("input[type=radio]:checked")){ p.classList.add("falta"); if(!falta) falta=p; } });
+      if(falta) return aviso("Responda Sim ou Não em todas as perguntas.",falta);
+      return true;
+    }
+    if(!temAssinatura) return aviso("Assine com o dedo no quadro.",el("fAssin"));
+    if(!el("fVerdade").checked) return aviso("Marque a declaração de que as informações são verdadeiras.",el("fVerdade"));
+    if(!el("fLgpd").checked) return aviso("Marque a autorização para a clínica guardar seus dados.",el("fLgpd"));
+    return true;
+  }
+  function seguir(){ if(validar()!==true) return; if(etapa<2) ir(etapa+1); else enviar(); }
+  function resp(k){ var r=document.querySelector('input[name="s_'+k+'"]:checked'); return r?r.value:""; }
+  function coletar(){
+    var saude={}; SAUDE.forEach(function(q){ var r=resp(q[0]); saude[q[0]]={resposta:r,observacao:r==="Sim"?v("o_"+q[0]):""}; });
+    return {
+      versao:1,
+      cadastro:{nome:v("fNome").replace(/\s+/g," "),cpf:v("fCpf"),nasc:v("fNasc"),whats:v("fWhats"),email:v("fEmail"),cep:v("fCep"),rua:v("fRua"),numero:v("fNumero"),complemento:v("fComp"),bairro:v("fBairro"),cidade:v("fCidade"),uf:v("fUf"),estadoCivil:v("fCivil"),profissao:v("fProf"),emergNome:v("fEmNome"),emergParentesco:v("fEmPar"),emergTel:v("fEmTel"),indicacao:v("fInd")},
+      anamnese:{queixa:v("fQueixa"),objetivo:v("fObjetivo"),historicoSaude:saude,med:v("fMed"),hab:v("fHab"),
+        historicoEstetico:{fez:resp("estetico"),procedimento:resp("estetico")==="Sim"?v("o_estetico"):"",teveIntercorrencia:resp("intercorrencia"),intercorrencia:resp("intercorrencia")==="Sim"?v("o_intercorrencia"):""}},
+      assinatura:el("fAssin").toDataURL("image/png"),
+      consentimento:{veracidade:true,lgpd:true,em:new Date().toISOString(),texto:"Autorizo a clínica a guardar e usar estes dados, inclusive os de saúde, somente para o meu atendimento, conforme a LGPD."}
+    };
+  }
+  function enviar(){
+    var b=el("fSeguir"), bv=el("fVoltar"); b.disabled=true; bv.disabled=true; b.innerText="Enviando...";
+    rpc("enviar_ficha",{p_token:token,p_dados:coletar()}).then(function(r){
+      if(r && r.ok){ pronto(); return; }
+      if(r && r.motivo==="ja_enviada"){ jaEnviada(); return; }
+      if(r && r.motivo==="link"){ invalido(); return; }
+      throw new Error("falhou");
+    }).catch(function(){
+      b.disabled=false; bv.disabled=false; b.innerText="Enviar ficha";
+      aviso("Não foi possível enviar agora. Confira a internet e toque em Enviar de novo. Nada do que você preencheu foi perdido.");
+    });
+  }
+  function topo(){ return info.clinica?'<p class="clinica">'+esc(info.clinica)+'</p>':""; }
+  function pronto(){ tela.innerHTML=topo()+'<h1>Ficha enviada! ✅</h1><p class="msg">Obrigada! Suas informações já chegaram na clínica. Te esperamos na sua consulta.</p><p class="rodape">Pode fechar esta página.</p>'; window.scrollTo(0,0); }
+  function jaEnviada(){ tela.innerHTML=topo()+'<h1>Sua ficha já foi enviada ✅</h1><p class="msg">A clínica já recebeu suas informações. Se precisar corrigir alguma coisa, fale direto com a clínica.</p>'; }
+
+  function iniciarAssinatura(){
+    var c=el("fAssin"), ctx=null, desenhando=false, ult=null;
+    function pos(e){ var r=c.getBoundingClientRect(); var p=e.touches?e.touches[0]:e; return {x:(p.clientX-r.left)*(c.width/r.width),y:(p.clientY-r.top)*(c.height/r.height)}; }
+    function ini(e){ e.preventDefault(); ctx=c.getContext("2d"); desenhando=true; ult=pos(e); }
+    function mov(e){ if(!desenhando) return; e.preventDefault(); var p=pos(e); ctx.lineWidth=2.6; ctx.lineCap="round"; ctx.strokeStyle="#1d1712"; ctx.beginPath(); ctx.moveTo(ult.x,ult.y); ctx.lineTo(p.x,p.y); ctx.stroke(); ult=p; temAssinatura=true; }
+    function fim(){ desenhando=false; }
+    c.addEventListener("mousedown",ini); c.addEventListener("mousemove",mov); window.addEventListener("mouseup",fim);
+    c.addEventListener("touchstart",ini,{passive:false}); c.addEventListener("touchmove",mov,{passive:false}); c.addEventListener("touchend",fim);
+    el("fLimpar").onclick=function(){ c.getContext("2d").clearRect(0,0,c.width,c.height); temAssinatura=false; };
+  }
+  function ajustarCanvas(){ var c=el("fAssin"); if(!c||temAssinatura) return; var r=c.getBoundingClientRect(); if(r.width){ c.width=Math.round(r.width); c.height=170; } }
+
+  if(token.length<24){ invalido(); return; }
+  rpc("ver_ficha",{p_token:token}).then(function(d){
+    if(!d || !d.ok){ invalido(); return; }
+    info=d;
+    if(d.ja_enviada){ jaEnviada(); return; }
+    montar();
+  }).catch(function(){
+    tela.innerHTML='<h1>Sem conexão</h1><p class="msg erro">Não foi possível abrir sua ficha. Confira a internet e abra o link de novo.</p>';
+  });
+})();
+</script>
+</body>
+</html>

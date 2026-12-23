@@ -3,7 +3,7 @@
    Quando sai uma versão nova, ele só avisa ("Atualização disponível").
    A versão nova só é baixada quando a pessoa clica em "Atualizar agora".
    IMPORTANTE: a cada publicação, troque o número em VERSAO_APP abaixo. */
-const VERSAO_APP = "2026-12-23-v41";
+const VERSAO_APP = "2026-12-23-v42";
 const CACHE_NAME = "gestao-estetica-pro-" + VERSAO_APP;
 const ARQUIVOS_PEQUENOS = [
   "./manifest.webmanifest",
@@ -53,7 +53,7 @@ self.addEventListener("fetch", event => {
   const url = new URL(event.request.url);
   if (url.origin !== self.location.origin) return;
   /* página que o paciente abre pelo link de confirmação: sempre direto da internet, nunca a tela do sistema */
-  if (url.pathname.endsWith("/confirmar.html")) return;
+  if (url.pathname.endsWith("/confirmar.html") || url.pathname.endsWith("/ficha.html")) return;
 
   if (ehTelaDoSistema(event.request, url)) {
     event.respondWith(

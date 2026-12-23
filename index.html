@@ -21109,7 +21109,7 @@ document.addEventListener("DOMContentLoaded",function(){
 <script>
 /* v25: proteção contra dois aparelhos marcarem o mesmo horário + versão no menu */
 (function(){
-  var VERSAO_TELA="v39";
+  var VERSAO_TELA="v40";
   var DATA_VERSAO="21/12/2026";
 
   /* ---------- Versão no menu ---------- */
@@ -23061,6 +23061,329 @@ document.addEventListener("DOMContentLoaded",function(){
     };
     try{ buscarCEP=window.buscarCEP; }catch(e){}
   }
+})();
+</script>
+
+<script>
+/* v40 - Retornos da Nayla: paciente rápido na agenda, duplicados de verdade, avaliação no Google e Central que não "some" depois de sincronizar */
+(function(){
+  function el(id){ return document.getElementById(id); }
+  function G(k){ try{ var v=get(k); return Array.isArray(v)?v:[]; }catch(e){ return []; } }
+  function esc(v){ return String(v==null?"":v).replace(/&/g,"&amp;").replace(/"/g,"&quot;").replace(/</g,"&lt;").replace(/>/g,"&gt;"); }
+  function dig(v){ return String(v||"").replace(/\D/g,""); }
+  function norm(v){ return String(v||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().replace(/\s+/g," ").trim(); }
+  function ativos(){ return G("pacientes").filter(function(p){ try{ return pacienteAtivoSistema(p); }catch(e){ return true; } }); }
+  function E(s){ try{ return emojiWhatsSistema(s); }catch(e){ return ""; } }
+  function nomeClinica(){ try{ var c=configSistema()||{}; return String(c.clinica||c.nome||"").trim(); }catch(e){ return ""; } }
+  function primeiroNome(n){ var s=String(n||"").trim().split(/\s+/)[0]||""; return s ? s.charAt(0).toUpperCase()+s.slice(1).toLowerCase() : ""; }
+  function incompleto(p){ return !!p && !dig(p.cpf) && !String(p.nasc||p.nascimento||"").trim(); }
+
+  /* ============ 1) Central do paciente não volta para "selecione um paciente" depois da sincronização ============ */
+  var baseAtualizar=window.atualizarTudo;
+  if(typeof baseAtualizar==="function"){
+    window.atualizarTudo=function(){
+      var tela=el("prontuario"), sel=el("prontPaciente");
+      var nome=(tela && tela.classList.contains("active") && sel && sel.value && sel.value!=="Nenhum paciente") ? sel.value : "";
+      var r=baseAtualizar.apply(this,arguments);
+      if(nome && G("pacientes").some(function(p){ return p.nome===nome; })){
+        try{
+          selecionarPacienteFluxo(nome);
+          tela.classList.remove("modulo-protegido-bloqueado"); tela.classList.add("modulo-protegido-liberado");
+          renderProntuarioProfissional();
+        }catch(e){ console.warn("Central (reabrir paciente):",e); }
+      }
+      return r;
+    };
+    try{ atualizarTudo=window.atualizarTudo; }catch(e){}
+  }
+
+  /* ============ 2) Paciente novo rápido direto no agendamento ============ */
+  function montarRapido(){
+    var res=el("resultadoBuscaAgendaPaciente");
+    if(!res || el("rapBox")) return;
+    res.insertAdjacentHTML("afterend",
+      '<div id="rapBox" class="rap-box">'+
+        '<button type="button" id="rapAbrir" class="btn-light rap-abrir" onclick="abrirPacienteRapidoAgenda()">+ Paciente novo (só nome e WhatsApp)</button>'+
+        '<div id="rapForm" class="rap-form" style="display:none">'+
+          '<b>Cadastro rápido</b><small>Para quem chegou pelo WhatsApp. O resto do cadastro pode ser completado depois.</small>'+
+          '<div class="rap-campos"><input id="rapNome" placeholder="Nome da paciente" autocomplete="off"><input id="rapWhats" placeholder="WhatsApp com DDD" inputmode="tel" autocomplete="off"></div>'+
+          '<div id="rapAviso" class="rap-aviso"></div>'+
+          '<div class="rap-acoes"><button type="button" class="btn-main" onclick="salvarPacienteRapidoAgenda()">Salvar e usar no agendamento</button><button type="button" class="btn-light" onclick="fecharPacienteRapidoAgenda()">Cancelar</button></div>'+
+        '</div>'+
+      '</div>');
+    var w=el("rapWhats");
+    w.addEventListener("input",function(){
+      var d=dig(w.value).slice(0,11), f=d;
+      if(d.length>2) f="("+d.slice(0,2)+") "+d.slice(2);
+      if(d.length>7) f="("+d.slice(0,2)+") "+d.slice(2,d.length===11?7:6)+"-"+d.slice(d.length===11?7:6);
+      w.value=f;
+    });
+    [el("rapNome"),w].forEach(function(i){ i.addEventListener("keydown",function(ev){ if(ev.key==="Enter"){ ev.preventDefault(); window.salvarPacienteRapidoAgenda(); } }); });
+  }
+  function avisoRap(t,ok){ var a=el("rapAviso"); if(a){ a.innerHTML=t; a.className="rap-aviso"+(t?(ok?" ok":" erro"):""); } }
+  window.abrirPacienteRapidoAgenda=function(){
+    montarRapido();
+    var f=el("rapForm"), b=el("rapAbrir"); if(!f) return;
+    f.style.display="block"; if(b) b.style.display="none"; avisoRap("");
+    var busca=String((el("buscaAgendaPaciente")||{}).value||"").trim();
+    if(busca && !el("rapNome").value){ if(/\d{6,}/.test(dig(busca)) && !/[a-z]/i.test(busca)) el("rapWhats").value=busca; else el("rapNome").value=busca; }
+    try{ el("rapWhats").dispatchEvent(new Event("input")); }catch(e){}
+    (el("rapNome").value ? el("rapWhats") : el("rapNome")).focus();
+  };
+  window.fecharPacienteRapidoAgenda=function(){
+    var f=el("rapForm"), b=el("rapAbrir"); if(f) f.style.display="none"; if(b) b.style.display="";
+    if(el("rapNome")) el("rapNome").value=""; if(el("rapWhats")) el("rapWhats").value=""; avisoRap("");
+  };
+  function usarNaAgenda(nome){
+    try{ atualizarSelects(); }catch(e){}
+    var sel=el("agePaciente");
+    if(sel){ if(![].some.call(sel.options,function(o){ return o.value===nome; })) sel.add(new Option(nome,nome)); sel.value=nome; }
+    try{ selecionarPacienteFluxo(nome); }catch(e){}
+    var busca=el("buscaAgendaPaciente"), res=el("resultadoBuscaAgendaPaciente");
+    if(busca) busca.value=nome; if(res) res.innerHTML="";
+  }
+  window.salvarPacienteRapidoAgenda=function(){
+    var nome=String(el("rapNome").value||"").replace(/\s+/g," ").trim();
+    var whats=dig(el("rapWhats").value);
+    if(nome.length<2){ avisoRap("Digite o nome da paciente."); el("rapNome").focus(); return false; }
+    if(whats.length<10){ avisoRap("Digite o WhatsApp com DDD (ex.: (11) 99999-9999)."); el("rapWhats").focus(); return false; }
+    var lista=G("pacientes"), lst=ativos();
+    var mesmoTel=lst.find(function(p){ return dig(p.whats)===whats || dig(p.tel)===whats; });
+    var mesmoNome=lst.find(function(p){ return norm(p.nome)===norm(nome); });
+    var existente=mesmoTel||mesmoNome;
+    if(existente){
+      var porque=mesmoTel?"com este WhatsApp":"com este nome";
+      if(confirm('Já existe a paciente "'+existente.nome+'" '+porque+'.\n\nClique em OK para usar o cadastro dela neste agendamento.\nClique em Cancelar se for OUTRA pessoa e você quiser criar um cadastro novo.')){
+        usarNaAgenda(existente.nome); window.fecharPacienteRapidoAgenda();
+        avisoRapFora("Usando o cadastro de "+existente.nome+". Agora escolha a data e o horário.");
+        return existente;
+      }
+      if(mesmoNome && norm(mesmoNome.nome)===norm(nome)){ avisoRap("Já existe alguém com este nome. Para diferenciar, coloque o sobrenome completo."); return false; }
+    }
+    var paciente={
+      id:Date.now(),
+      numeroAtendimento:(function(){ try{ return gerarNumeroAtendimentoPaciente(lista.length+1); }catch(e){ return ""; } })(),
+      nome:nome, cpf:"", rg:"", nasc:"", estadoCivil:"", tel:"", whats:el("rapWhats").value.trim(), email:"",
+      cep:"", rua:"", numero:"", complemento:"", bairro:"", cidade:"", uf:"",
+      emergencia:"", emergNome:"", emergParentesco:"", emergTel:"", profissao:"", indicacao:"", obs:"",
+      cadastroRapido:true, criadoEm:new Date().toISOString()
+    };
+    try{ var esc0=escopoClinicaAtualSistema(); if(esc0 && esc0!==escopoAdminGeralSistema) paciente.clinicScope=esc0; }catch(e){}
+    lista.push(paciente); set("pacientes",lista);
+    try{ atualizarTudo(); }catch(e){}
+    try{ if(typeof sincronizarPacienteOnlineSistema==="function") sincronizarPacienteOnlineSistema(paciente).catch(function(e){ console.warn("Paciente rápido não sincronizou:",e); }); }catch(e){}
+    try{ sincronizarModuloAposSalvarSistema("pacientes"); }catch(e){}
+    usarNaAgenda(nome); window.fecharPacienteRapidoAgenda();
+    avisoRapFora("✅ "+esc(nome)+" cadastrada. Agora escolha a data e o horário. Depois é só completar o cadastro na Central do paciente.");
+    return paciente;
+  };
+  function avisoRapFora(t){
+    var box=el("rapBox"); if(!box) return;
+    var a=el("rapOk"); if(!a){ box.insertAdjacentHTML("beforeend",'<div id="rapOk" class="rap-aviso ok"></div>'); a=el("rapOk"); }
+    a.innerHTML=t; clearTimeout(avisoRapFora._t); avisoRapFora._t=setTimeout(function(){ if(a) a.innerHTML=""; },9000);
+  }
+  var baseBuscaAg=window.buscarPacienteAgendaPro;
+  if(typeof baseBuscaAg==="function"){
+    window.buscarPacienteAgendaPro=function(){
+      var r=baseBuscaAg.apply(this,arguments);
+      montarRapido();
+      var res=el("resultadoBuscaAgendaPaciente"), termo=String((el("buscaAgendaPaciente")||{}).value||"").trim();
+      if(res && termo && !res.querySelector(".prontuario-busca-opcao")){
+        res.insertAdjacentHTML("beforeend",'<div class="rap-sem"><span>Não encontrou?</span><button type="button" class="btn-main" onclick="abrirPacienteRapidoAgenda()">+ Cadastrar “'+esc(termo)+'” rápido</button></div>');
+      }
+      return r;
+    };
+    try{ buscarPacienteAgendaPro=window.buscarPacienteAgendaPro; }catch(e){}
+  }
+
+  /* ============ 3) Duplicados: só o que parece ser a mesma pessoa ============ */
+  function nomesParecidos(a,b){
+    var x=norm(a), y=norm(b); if(!x||!y) return false;
+    if(x===y) return true;
+    var cx=x.replace(/ /g,""), cy=y.replace(/ /g,"");
+    var curto=cx.length<=cy.length?cx:cy, longo=cx.length<=cy.length?cy:cx;
+    if(curto.length>=8 && longo.indexOf(curto)===0) return true;
+    var px=x.split(" "), py=y.split(" ");
+    if(px.length>=2 && py.length>=2 && px[0]===py[0] && px[px.length-1]===py[py.length-1]) return true;
+    return false;
+  }
+  function gruposDuplicados(){
+    var todos=G("pacientes"), itens=[];
+    todos.forEach(function(p,index){ var ok=true; try{ ok=pacienteAtivoSistema(p); }catch(e){} if(ok) itens.push({p:p,index:index}); });
+    var pai=itens.map(function(_,i){ return i; });
+    function raiz(i){ while(pai[i]!==i){ pai[i]=pai[pai[i]]; i=pai[i]; } return i; }
+    var motivos={};
+    function unir(i,j,m){ var a=raiz(i), b=raiz(j); if(a!==b) pai[a]=b; (motivos[i]=motivos[i]||{})[m]=1; (motivos[j]=motivos[j]||{})[m]=1; }
+    for(var i=0;i<itens.length;i++){
+      var a=itens[i].p, ca=dig(a.cpf), ta=[dig(a.whats),dig(a.tel)].filter(function(t){ return t.length>=10; });
+      for(var j=i+1;j<itens.length;j++){
+        var b=itens[j].p, cb=dig(b.cpf), tb=[dig(b.whats),dig(b.tel)].filter(function(t){ return t.length>=10; });
+        if(ca.length===11 && ca===cb) unir(i,j,"mesmo CPF");
+        if(ta.some(function(t){ return tb.indexOf(t)>=0; })) unir(i,j,"mesmo telefone");
+        if(nomesParecidos(a.nome,b.nome)) unir(i,j,"nome parecido");
+      }
+    }
+    var mapa={};
+    itens.forEach(function(it,i){ var r=raiz(i); (mapa[r]=mapa[r]||[]).push({p:it.p,index:it.index,motivos:Object.keys(motivos[i]||{})}); });
+    return Object.keys(mapa).map(function(k){ return mapa[k]; }).filter(function(g){ return g.length>1; });
+  }
+  var verTodosCadastros=false;
+  window.alternarTodosCadastrosGestaoSistema=function(){ verTodosCadastros=!verTodosCadastros; window.renderPacientesLGPD(); };
+  function itemGestao(p,index,motivos){
+    return '<div class="gestao-paciente-item"><div><b>'+esc(p.nome||"Paciente sem nome")+'</b>'+
+      (motivos&&motivos.length?'<span class="gestao-duplicado">'+esc(motivos.join(" · "))+'</span>':"")+
+      (incompleto(p)?'<span class="rap-tag">cadastro incompleto</span>':"")+
+      '<small>CPF: '+esc(p.cpf||"-")+' · Telefone: '+esc(p.whats||p.tel||"-")+'</small></div>'+
+      '<div class="gestao-paciente-acoes"><button class="btn-light" onclick="editarCadastroPacienteGestao('+index+')">Editar</button>'+
+      '<button class="btn-excluir-cadastro" onclick="excluirCadastroPacienteGestao('+index+')">Arquivar cadastro</button></div></div>';
+  }
+  window.renderPacientesLGPD=function(){
+    var area=el("listaPacientes"); if(!area) return;
+    var painel=area.closest(".gestao-pacientes-pro");
+    var aberto=painel && painel.classList.contains("gestao-pacientes-admin-aberto");
+    var grupos=gruposDuplicados();
+    var qtd=grupos.reduce(function(s,g){ return s+g.length; },0);
+    var total=el("totalGestaoPacientes");
+    if(total){ total.innerText=grupos.length ? qtd+" possível(is) duplicado(s)" : "Nenhum duplicado"; total.classList.toggle("rap-badge-alerta",!!grupos.length); }
+    if(painel && !painel.dataset.rap){
+      painel.dataset.rap="1";
+      var h=painel.querySelector(".gestao-pacientes-topo h3"), p=painel.querySelector(".gestao-pacientes-topo p");
+      if(h) h.innerText="Cadastros duplicados";
+      if(p) p.innerText="Aqui aparecem só os cadastros que parecem ser da mesma pessoa (mesmo CPF, mesmo telefone ou nome parecido). Confira, corrija o certo e arquive o repetido.";
+      var btn=painel.querySelector('button[onclick*="alternarGerenciamentoPacientesPro"]'); if(btn) btn.innerText="Ver duplicados";
+    }
+    area.style.display="grid";
+    if(!aberto){ area.innerHTML=""; return; }
+    var html="";
+    if(!grupos.length) html='<div class="prontuario-vazio rap-sem-dup">✅ Nenhum cadastro duplicado encontrado.</div>';
+    else html=grupos.map(function(g){
+      return '<div class="rap-grupo"><span class="rap-grupo-tit">Parecem ser a mesma pessoa:</span>'+g.map(function(x){ return itemGestao(x.p,x.index,x.motivos); }).join("")+'</div>';
+    }).join("");
+    html+='<button type="button" class="btn-light rap-ver-todos" onclick="alternarTodosCadastrosGestaoSistema()">'+(verTodosCadastros?"Esconder lista completa":"Ver todos os cadastros")+'</button>';
+    if(verTodosCadastros){
+      var todos=[]; G("pacientes").forEach(function(p,i){ var ok=true; try{ ok=pacienteAtivoSistema(p); }catch(e){} if(ok) todos.push(itemGestao(p,i,null)); });
+      html+=todos.join("")||'<div class="prontuario-vazio">Nenhum cadastro encontrado.</div>';
+    }
+    area.innerHTML=html;
+    try{ renderPacientesArquivadosSistema(); }catch(e){}
+  };
+  try{ renderPacientesLGPD=window.renderPacientesLGPD; }catch(e){}
+
+  /* ============ 4) Avaliação no Google ============ */
+  function linkAvaliacao(){ try{ return String((dadosClinicaSistema()||{}).linkAvaliacao||"").trim(); }catch(e){ return ""; } }
+  var baseSalvarCfg=window.salvarConfigClinicaSistema;
+  if(typeof baseSalvarCfg==="function"){
+    /* a tela de endereço grava só os campos dela; aqui o link de avaliação é mantido junto */
+    window.salvarConfigClinicaSistema=function(k,v){
+      if(k==="dadosClinica" && Array.isArray(v) && v[0] && typeof v[0]==="object" && !("linkAvaliacao" in v[0])){
+        var atual=linkAvaliacao(); if(atual) v=[Object.assign({},v[0],{linkAvaliacao:atual})];
+      }
+      return baseSalvarCfg.call(this,k,v);
+    };
+    try{ salvarConfigClinicaSistema=window.salvarConfigClinicaSistema; }catch(e){}
+  }
+  function gravarLink(valor){
+    var d={}; try{ d=Object.assign({},dadosClinicaSistema()||{}); }catch(e){}
+    delete d.clinicScope; d.linkAvaliacao=valor;
+    window.salvarConfigClinicaSistema("dadosClinica",[d]);
+  }
+  function montarCampoAvaliacao(){
+    var box=el("cfgDadosExtra"); if(!box || el("cfgAvaliacaoCard")) return;
+    box.insertAdjacentHTML("afterend",
+      '<section id="cfgAvaliacaoCard" class="config-card-pro">'+
+        '<h3>⭐ Avaliação no Google</h3>'+
+        '<p class="muted">Cole aqui o link de avaliação da clínica no Google. Depois que a paciente for marcada como <b>Atendido</b>, aparece o botão <b>“⭐ Pedir avaliação”</b>, que abre o WhatsApp com a mensagem e o link prontos.</p>'+
+        '<label class="cfg-campo">Link de avaliação<input id="cfgLinkAvaliacao" placeholder="https://g.page/r/..." value="'+esc(linkAvaliacao())+'"></label>'+
+        '<small class="muted">Onde pegar: no Google, pesquise o nome da clínica (logado na conta dona do perfil) → <b>Pedir avaliações</b> → copiar o link.</small><br>'+
+        '<span id="cfgAvaliacaoStatus" class="muted"></span>'+
+      '</section>');
+    var t=null, i=el("cfgLinkAvaliacao");
+    i.addEventListener("input",function(){
+      clearTimeout(t); t=setTimeout(function(){
+        var v=i.value.trim(), st=el("cfgAvaliacaoStatus");
+        if(v && !/^https?:\/\//i.test(v)){ st.innerText="O link precisa começar com https://"; return; }
+        gravarLink(v); st.innerText=v?"Salvo ✓":"Link removido";
+      },500);
+    });
+  }
+  function pedidas(){ try{ return JSON.parse(localStorage.getItem("gepV2_avaliacoesPedidas")||"{}")||{}; }catch(e){ return {}; } }
+  window.marcarAvaliacaoPedidaSistema=function(chave){
+    var v=pedidas(); v[chave]=new Date().toISOString();
+    try{ localStorage.setItem("gepV2_avaliacoesPedidas",JSON.stringify(v)); }catch(e){}
+    setTimeout(function(){ [].forEach.call(document.querySelectorAll('[data-aval="'+chave+'"]'),function(b){ b.classList.add("rap-aval-feito"); b.innerHTML="⭐ Avaliação pedida"; }); },300);
+  };
+  window.mensagemAvaliacaoSistema=function(nome){
+    var c=nomeClinica(), pn=primeiroNome(nome);
+    return "Olá"+(pn?", "+pn:"")+"! Foi um prazer te atender."+E(" 💛")+"\n\n"+
+      "Se puder, deixe sua avaliação no Google. Leva menos de 1 minuto e ajuda muito o nosso trabalho:\n"+linkAvaliacao()+"\n\n"+
+      "Muito obrigada!"+E(" 🌸")+(c?"\n*"+c+"*":"");
+  };
+  function pacientePorNome(nome){ var n=norm(nome); return ativos().find(function(p){ return norm(p.nome)===n; }) || {}; }
+  function botaoAvaliacao(nome,chave,classe){
+    var link=linkAvaliacao(); if(!link) return "";
+    var p=pacientePorNome(nome), w=dig(p.whats||p.tel); if(w.length<10) return "";
+    var feito=!!pedidas()[chave];
+    var href="https://wa.me/55"+w+"?text="+encodeURIComponent(window.mensagemAvaliacaoSistema(nome));
+    return '<a class="'+(classe||"btn-light")+' rap-aval'+(feito?" rap-aval-feito":"")+'" data-aval="'+esc(chave)+'" target="_blank" rel="noopener" href="'+esc(href)+'" onclick="marcarAvaliacaoPedidaSistema(\''+esc(chave)+'\')">'+(feito?"⭐ Avaliação pedida":"⭐ Pedir avaliação")+'</a>';
+  }
+  function decorarInicio(){
+    var box=el("inicioV22"); if(!box || !linkAvaliacao()) return;
+    var porId={}; G("agenda").forEach(function(a){ porId[String(a.id)]=a; });
+    [].forEach.call(box.querySelectorAll(".ini-ag.feito"),function(linha){
+      if(linha.querySelector(".rap-aval")) return;
+      var b=linha.querySelector('[onclick*="iniAtendidoSistema"]');
+      var m=b && /iniAtendidoSistema\('([^']*)'\)/.exec(b.getAttribute("onclick")||"");
+      var a=m && porId[m[1]]; if(!a) return;
+      var html=botaoAvaliacao(a.paciente,"ag"+a.id); if(!html) return;
+      var acoes=linha.querySelector(".ini-ag-acoes"); if(acoes) acoes.insertAdjacentHTML("afterbegin",html);
+    });
+  }
+  function decorarCentral(){
+    var area=el("areaProntuario"); if(!area) return;
+    var hero=area.querySelector(".prontuario-paciente-hero"); if(!hero || hero.dataset.rap) return;
+    hero.dataset.rap="1";
+    var p=null; try{ p=pacienteAtualInline(); }catch(e){}
+    if(!p) return;
+    var acoes=hero.querySelector(".prontuario-acoes-profissionais");
+    if(incompleto(p)){
+      var badge=hero.querySelector(".prontuario-badge");
+      if(badge){ badge.innerText="Cadastro incompleto"; badge.classList.add("rap-badge-alerta"); }
+      hero.insertAdjacentHTML("afterend",'<div class="rap-incompleto"><span>📝 <b>Cadastro rápido.</b> Faltam CPF, data de nascimento e endereço.</span><button type="button" class="btn-main" onclick="editarProntuarioProfissional()">Completar cadastro</button></div>');
+    }
+    if(acoes){
+      var hoje=new Date(), iso=hoje.getFullYear()+"-"+String(hoje.getMonth()+1).padStart(2,"0")+"-"+String(hoje.getDate()).padStart(2,"0");
+      var ultimo=G("agenda").filter(function(a){ return norm(a.paciente)===norm(p.nome) && String(a.data||"")<=iso; }).sort(function(x,y){ return String(y.data+y.hora).localeCompare(String(x.data+x.hora)); })[0];
+      var html=botaoAvaliacao(p.nome, ultimo?"ag"+ultimo.id:"pac"+p.id, "btn-light");
+      if(html) acoes.insertAdjacentHTML("beforeend",html);
+    }
+  }
+  var pend=false;
+  function agendar(){ if(pend) return; pend=true; requestAnimationFrame(function(){ pend=false; try{ decorarInicio(); }catch(e){ console.warn("Avaliação (Início):",e); } try{ decorarCentral(); }catch(e){ console.warn("Central (v40):",e); } try{ montarCampoAvaliacao(); }catch(e){} try{ montarRapido(); }catch(e){} }); }
+  function observar(){
+    var alvo=document.querySelector(".main") || document.getElementById("app") || document.body;
+    new MutationObserver(agendar).observe(alvo,{childList:true,subtree:true});
+    agendar();
+  }
+  if(document.readyState==="loading") document.addEventListener("DOMContentLoaded",observar); else observar();
+
+  var css=document.createElement("style");
+  css.textContent=
+    ".rap-box{margin:8px 0 4px}.rap-abrir{width:100%;border-style:dashed!important}"+
+    ".rap-form{border:1px solid var(--line,#ead9cf);background:#fffaf6;border-radius:14px;padding:12px 14px;margin-top:6px}"+
+    ".rap-form b{display:block}.rap-form small{display:block;color:var(--muted,#8a7a70);margin:2px 0 8px}"+
+    ".rap-campos{display:grid;grid-template-columns:1fr 1fr;gap:8px}.rap-campos input{margin:0}"+
+    ".rap-acoes{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}"+
+    ".rap-aviso{font-size:13px;margin-top:6px}.rap-aviso.erro{color:#a33a2c}.rap-aviso.ok{color:#2f6b3c}"+
+    ".rap-sem{display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding:8px 2px}.rap-sem span{color:var(--muted,#8a7a70)}"+
+    ".rap-tag{display:inline-block;margin-left:8px;padding:2px 8px;border-radius:99px;background:#fff1d6;color:#7a4b00;font-size:11px;font-weight:600}"+
+    ".rap-badge-alerta{background:#fff1d6!important;color:#7a4b00!important}"+
+    ".rap-grupo{border:1px solid #f0d9a8;background:#fffaf0;border-radius:14px;padding:10px;display:grid;gap:8px}"+
+    ".rap-grupo-tit{font-size:12px;font-weight:700;color:#7a4b00}.rap-ver-todos{justify-self:start}"+
+    ".rap-incompleto{display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap;background:#fff7e8;border:1px solid #f0d9a8;border-radius:14px;padding:10px 14px;margin:10px 0}"+
+    ".rap-aval{text-decoration:none;text-align:center;font-weight:700;font-size:14px;display:inline-flex;align-items:center;justify-content:center;gap:4px}.rap-incompleto .btn-main{width:auto;margin:0;padding:10px 18px}"+
+    ".rap-aval.rap-aval-feito{opacity:.75}"+
+    "@media(max-width:640px){.rap-campos{grid-template-columns:1fr}}";
+  document.head.appendChild(css);
 })();
 </script>
 

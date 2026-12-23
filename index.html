@@ -21109,7 +21109,7 @@ document.addEventListener("DOMContentLoaded",function(){
 <script>
 /* v25: proteção contra dois aparelhos marcarem o mesmo horário + versão no menu */
 (function(){
-  var VERSAO_TELA="v43";
+  var VERSAO_TELA="v44";
   var DATA_VERSAO="21/12/2026";
 
   /* ---------- Versão no menu ---------- */
@@ -23822,6 +23822,7 @@ document.addEventListener("DOMContentLoaded",function(){
       try{
         var t=el("autTextoEditavel"), p=pacientePorNome(val("autPaciente"));
         avisoAutorizacao(p);
+        if(t && t.value) t.value=t.value.replace(/(Data de nascimento: )(\d{4})-(\d{2})-(\d{2})/,"$1$4/$3/$2");
         if(!t || !t.value || !p || !(menor(p) || temResp(p))) return r;
         var v=t.value, i=idade(p.nasc||p.nascimento);
         var bloco="RESPONSÁVEL LEGAL (paciente menor de idade"+(i!==null?", "+i+" anos":"")+")\n"+

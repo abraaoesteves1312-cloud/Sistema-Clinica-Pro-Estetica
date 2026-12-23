@@ -58,6 +58,8 @@
   .erro{color:#a3332b}
   .rodape{font-size:12px;color:#8a7a6c;margin:22px 0 0;text-align:center}
   .etapa{display:none}.etapa.on{display:block}
+  .resp{background:#fff3e0;border:1px solid #f0d2a6;border-radius:14px;padding:12px 12px 2px;margin:0 0 12px}
+  .resp>b{display:block;font-size:16px;color:#7a4f1c;margin-bottom:2px}
   @media(max-width:380px){.dupla{grid-template-columns:1fr}}
 </style>
 </head>
@@ -117,6 +119,12 @@
       '<section class="etapa" data-e="0"><h2>1. Seus dados</h2><p class="sub">Usados só pela clínica, para o seu cadastro.</p>'+
         campo("fNome","Nome completo",'autocomplete="name"')+
         '<div class="dupla">'+campo("fCpf","CPF",'inputmode="numeric" placeholder="000.000.000-00" maxlength="14"')+campo("fNasc","Data de nascimento",'type="date"')+'</div>'+
+        '<div id="secResp" class="resp" style="display:none"><b>👨‍👩‍👧 Responsável legal</b><p class="sub">Como a paciente tem menos de 18 anos, precisamos dos dados do pai, da mãe ou do responsável legal. É ele(a) quem assina a ficha no final.</p>'+
+          campo("fRespNome","Nome completo do responsável")+
+          '<div class="dupla">'+campo("fRespCpf","CPF do responsável",'inputmode="numeric" placeholder="000.000.000-00" maxlength="14"')+
+          '<label class="c">Parentesco<select id="fRespPar"><option value=""></option><option>Mãe</option><option>Pai</option><option>Avó</option><option>Avô</option><option>Tutor(a) / responsável legal</option><option>Outro</option></select></label></div>'+
+          campo("fRespTel","Telefone do responsável",'inputmode="tel" placeholder="(00) 00000-0000" maxlength="15"')+
+        '</div>'+
         '<div class="dupla">'+campo("fWhats","WhatsApp",'inputmode="tel" placeholder="(00) 00000-0000" maxlength="15"')+campo("fEmail","E-mail",'type="email" inputmode="email" autocomplete="email"',true)+'</div>'+
         '<div class="dupla c13">'+campo("fCep","CEP",'inputmode="numeric" placeholder="00000-000" maxlength="9"')+campo("fRua","Rua")+'</div>'+
         '<div class="dupla">'+campo("fNumero","Número")+campo("fComp","Complemento","",true)+'</div>'+
@@ -146,10 +154,10 @@
         '</div>'+
       '</section>'+
       /* ETAPA 3 */
-      '<section class="etapa" data-e="2"><h2>3. Confirmação</h2><p class="sub">Assine com o dedo no quadro abaixo.</p>'+
+      '<section class="etapa" data-e="2"><h2>3. Confirmação</h2><p class="sub" id="fAssSub">Assine com o dedo no quadro abaixo.</p>'+
         '<canvas id="fAssin" class="assin"></canvas><button type="button" class="limpar" id="fLimpar">Apagar assinatura</button>'+
-        '<label class="check" style="margin-top:12px"><input type="checkbox" id="fVerdade"><span>Declaro que todas as informações que preenchi são verdadeiras e completas.</span></label>'+
-        '<label class="check"><input type="checkbox" id="fLgpd"><span>Autorizo a clínica a guardar e usar estes dados, inclusive os de saúde, somente para o meu atendimento, conforme a LGPD. Posso pedir para corrigir ou apagar meus dados quando quiser.</span></label>'+
+        '<label class="check" style="margin-top:12px"><input type="checkbox" id="fVerdade"><span id="fVerdadeTxt">Declaro que todas as informações que preenchi são verdadeiras e completas.</span></label>'+
+        '<label class="check"><input type="checkbox" id="fLgpd"><span id="fLgpdTxt">Autorizo a clínica a guardar e usar estes dados, inclusive os de saúde, somente para o meu atendimento, conforme a LGPD. Posso pedir para corrigir ou apagar meus dados quando quiser.</span></label>'+
       '</section>'+
       '<p class="aviso" id="fAviso"></p>'+
       '<div class="botoes"><button type="button" class="sec" id="fVoltar">Voltar</button><button type="button" class="prim" id="fSeguir">Continuar</button></div>'+
@@ -164,7 +172,9 @@
       });
     });
     mascara("fCpf",function(d){ d=d.slice(0,11); return d.replace(/(\d{3})(\d)/,"$1.$2").replace(/(\d{3})(\d)/,"$1.$2").replace(/(\d{3})(\d{1,2})$/,"$1-$2"); });
-    mascara("fWhats",tel); mascara("fEmTel",tel);
+    mascara("fWhats",tel); mascara("fEmTel",tel); mascara("fRespTel",tel);
+    mascara("fRespCpf",function(d){ d=d.slice(0,11); return d.replace(/(\d{3})(\d)/,"$1.$2").replace(/(\d{3})(\d)/,"$1.$2").replace(/(\d{3})(\d{1,2})$/,"$1-$2"); });
+    el("fNasc").addEventListener("change",mostrarResp); el("fNasc").addEventListener("input",mostrarResp);
     mascara("fCep",function(d){ d=d.slice(0,8); return d.length>5?d.slice(0,5)+"-"+d.slice(5):d; });
     el("fCep").addEventListener("input",function(){ if(dig(v("fCep")).length===8) buscarCep(); });
     el("fUf").addEventListener("input",function(){ el("fUf").value=el("fUf").value.toUpperCase().replace(/[^A-Z]/g,""); });
@@ -173,6 +183,21 @@
     el("fSeguir").onclick=seguir;
     iniciarAssinatura();
     ir(0);
+  }
+  function idade(iso){ var m=String(iso||"").match(/^(\d{4})-(\d{2})-(\d{2})$/); if(!m) return null; var h=new Date(), i=h.getFullYear()-(+m[1]); if(h.getMonth()+1<+m[2]||(h.getMonth()+1===+m[2]&&h.getDate()<+m[3])) i--; return i; }
+  function menor(){ var i=idade(v("fNasc")); return i!==null && i<18; }
+  function mostrarResp(){ el("secResp").style.display=menor()?"":"none"; }
+  function textosAssinatura(){
+    var nomeP=v("fNome")||"a paciente";
+    if(menor()){
+      el("fAssSub").innerHTML="Quem assina é o <b>responsável legal</b>: "+esc(v("fRespNome"))+". Peça para ele(a) assinar com o dedo no quadro abaixo.";
+      el("fVerdadeTxt").innerText="Eu, "+v("fRespNome")+", responsável legal por "+nomeP+", declaro que todas as informações preenchidas são verdadeiras e completas.";
+      el("fLgpdTxt").innerText="Como responsável legal, autorizo a clínica a guardar e usar os dados de "+nomeP+", inclusive os de saúde, somente para o atendimento, conforme a LGPD. Posso pedir para corrigir ou apagar esses dados quando quiser.";
+    }else{
+      el("fAssSub").innerText="Assine com o dedo no quadro abaixo.";
+      el("fVerdadeTxt").innerText="Declaro que todas as informações que preenchi são verdadeiras e completas.";
+      el("fLgpdTxt").innerText="Autorizo a clínica a guardar e usar estes dados, inclusive os de saúde, somente para o meu atendimento, conforme a LGPD. Posso pedir para corrigir ou apagar meus dados quando quiser.";
+    }
   }
   function tel(d){ d=d.slice(0,11); if(d.length>10) return "("+d.slice(0,2)+") "+d.slice(2,7)+"-"+d.slice(7); if(d.length>6) return "("+d.slice(0,2)+") "+d.slice(2,6)+"-"+d.slice(6); if(d.length>2) return "("+d.slice(0,2)+") "+d.slice(2); return d; }
   function mascara(id,fn){ var i=el(id); i.addEventListener("input",function(){ i.value=fn(dig(i.value)); }); }
@@ -191,7 +216,7 @@
     el("fVoltar").style.display=n===0?"none":"";
     el("fSeguir").innerText=n===2?"Enviar ficha":"Continuar";
     el("fAviso").innerText="";
-    if(n===2) setTimeout(ajustarCanvas,30);
+    if(n===2){ textosAssinatura(); setTimeout(ajustarCanvas,30); }
     window.scrollTo(0,0);
   }
   function aviso(t,foco){ el("fAviso").innerText=t; if(foco){ try{ foco.scrollIntoView({behavior:"smooth",block:"center"}); if(foco.focus) foco.focus(); }catch(e){} } }
@@ -201,6 +226,12 @@
       if(!cpfValido(v("fCpf"))) return aviso("Confira o CPF: parece que tem algum número errado.",el("fCpf"));
       if(!v("fNasc")) return aviso("Informe sua data de nascimento.",el("fNasc"));
       var a=+v("fNasc").slice(0,4), hoje=new Date().getFullYear(); if(a<1900||a>hoje) return aviso("Confira a data de nascimento.",el("fNasc"));
+      if(menor()){
+        if(v("fRespNome").split(/\s+/).length<2) return aviso("Digite o nome completo do responsável legal.",el("fRespNome"));
+        if(!cpfValido(v("fRespCpf"))) return aviso("Confira o CPF do responsável.",el("fRespCpf"));
+        if(!v("fRespPar")) return aviso("Escolha o parentesco do responsável.",el("fRespPar"));
+        if(dig(v("fRespTel")).length<10) return aviso("Digite o telefone do responsável com DDD.",el("fRespTel"));
+      }
       if(dig(v("fWhats")).length<10) return aviso("Digite seu WhatsApp com DDD.",el("fWhats"));
       if(v("fEmail") && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v("fEmail"))) return aviso("Confira o e-mail.",el("fEmail"));
       if(!v("fRua")||!v("fNumero")||!v("fCidade")) return aviso("Preencha o endereço (rua, número e cidade).",el(!v("fRua")?"fRua":!v("fNumero")?"fNumero":"fCidade"));
@@ -225,11 +256,12 @@
     var saude={}; SAUDE.forEach(function(q){ var r=resp(q[0]); saude[q[0]]={resposta:r,observacao:r==="Sim"?v("o_"+q[0]):""}; });
     return {
       versao:1,
-      cadastro:{nome:v("fNome").replace(/\s+/g," "),cpf:v("fCpf"),nasc:v("fNasc"),whats:v("fWhats"),email:v("fEmail"),cep:v("fCep"),rua:v("fRua"),numero:v("fNumero"),complemento:v("fComp"),bairro:v("fBairro"),cidade:v("fCidade"),uf:v("fUf"),estadoCivil:v("fCivil"),profissao:v("fProf"),emergNome:v("fEmNome"),emergParentesco:v("fEmPar"),emergTel:v("fEmTel"),indicacao:v("fInd")},
+      cadastro:{nome:v("fNome").replace(/\s+/g," "),cpf:v("fCpf"),nasc:v("fNasc"),whats:v("fWhats"),email:v("fEmail"),cep:v("fCep"),rua:v("fRua"),numero:v("fNumero"),complemento:v("fComp"),bairro:v("fBairro"),cidade:v("fCidade"),uf:v("fUf"),estadoCivil:v("fCivil"),profissao:v("fProf"),emergNome:v("fEmNome"),emergParentesco:v("fEmPar"),emergTel:v("fEmTel"),indicacao:v("fInd"),
+        respNome:menor()?v("fRespNome"):"",respCpf:menor()?v("fRespCpf"):"",respParentesco:menor()?v("fRespPar"):"",respTel:menor()?v("fRespTel"):""},
       anamnese:{queixa:v("fQueixa"),objetivo:v("fObjetivo"),historicoSaude:saude,med:v("fMed"),hab:v("fHab"),
         historicoEstetico:{fez:resp("estetico"),procedimento:resp("estetico")==="Sim"?v("o_estetico"):"",teveIntercorrencia:resp("intercorrencia"),intercorrencia:resp("intercorrencia")==="Sim"?v("o_intercorrencia"):""}},
       assinatura:el("fAssin").toDataURL("image/png"),
-      consentimento:{veracidade:true,lgpd:true,em:new Date().toISOString(),texto:"Autorizo a clínica a guardar e usar estes dados, inclusive os de saúde, somente para o meu atendimento, conforme a LGPD."}
+      consentimento:{veracidade:true,lgpd:true,em:new Date().toISOString(),porResponsavel:menor(),responsavel:menor()?v("fRespNome"):"",texto:el("fLgpdTxt").innerText,declaracao:el("fVerdadeTxt").innerText}
     };
   }
   function enviar(){

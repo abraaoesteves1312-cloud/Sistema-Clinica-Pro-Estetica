@@ -21109,7 +21109,7 @@ document.addEventListener("DOMContentLoaded",function(){
 <script>
 /* v25: proteção contra dois aparelhos marcarem o mesmo horário + versão no menu */
 (function(){
-  var VERSAO_TELA="v42";
+  var VERSAO_TELA="v43";
   var DATA_VERSAO="21/12/2026";
 
   /* ---------- Versão no menu ---------- */
@@ -23509,7 +23509,7 @@ document.addEventListener("DOMContentLoaded",function(){
   }
 
   /* ---------- traz as fichas preenchidas para o sistema ---------- */
-  var MAPA_CAD=["cpf","nasc","email","cep","rua","numero","complemento","bairro","cidade","uf","estadoCivil","profissao","emergNome","emergParentesco","emergTel","indicacao","whats"];
+  var MAPA_CAD=["cpf","nasc","email","cep","rua","numero","complemento","bairro","cidade","uf","estadoCivil","profissao","emergNome","emergParentesco","emergTel","indicacao","whats","respNome","respCpf","respParentesco","respTel"];
   function aplicarUma(f){
     var r=f.response||{}, cad=r.cadastro||{}, an=r.anamnese||{};
     var lista=G("pacientes");
@@ -23544,8 +23544,8 @@ document.addEventListener("DOMContentLoaded",function(){
       fototipo:"", tipoPele:"", checks:[], historicoSaude:an.historicoSaude||{}, avaliacaoCorporal:{},
       melasma:"", acne:"", flacidez:"", celulite:"", peso:"", altura:"",
       med:an.med||"", hab:an.hab||"",
-      obs:"📋 Preenchida pela paciente pelo link em "+dataBR(f.responded_at)+". Autorizou o uso dos dados conforme a LGPD.",
-      declaracaoVeracidade:true, declaracaoTexto:"Declaro que todas as informações fornecidas nesta anamnese são verdadeiras e completas.",
+      obs:"📋 Preenchida pela paciente pelo link em "+dataBR(f.responded_at)+"."+(cad.respNome?" Assinada pelo responsável legal: "+cad.respNome+(cad.respParentesco?" ("+cad.respParentesco+")":"")+(cad.respCpf?", CPF "+cad.respCpf:"")+".":"")+" Autorizou o uso dos dados conforme a LGPD.",
+      declaracaoVeracidade:true, declaracaoTexto:(r.consentimento&&r.consentimento.declaracao)||"Declaro que todas as informações fornecidas nesta anamnese são verdadeiras e completas.",
       assinatura:typeof r.assinatura==="string" && /^data:image\//.test(r.assinatura) ? r.assinatura : "",
       origem:"link"
     };
@@ -23636,6 +23636,321 @@ document.addEventListener("DOMContentLoaded",function(){
     ".fch-aviso{display:flex;gap:14px;align-items:flex-start;justify-content:space-between;background:#eef7f0;border:1px solid #bfdcc6;border-radius:16px;padding:14px 18px;margin:0 0 16px}"+
     ".fch-aviso span{display:block;font-size:13px;color:#4c6b55;margin-top:2px}.fch-aviso ul{margin:8px 0 0;padding-left:18px}.fch-aviso li{margin:4px 0}"+
     ".fch-mini{padding:4px 10px!important;font-size:12px!important;margin-left:6px}";
+  document.head.appendChild(css);
+})();
+</script>
+
+<script>
+/* v43 - Paciente menor de idade: responsável legal (cadastro, Central, termos) + quadro da Anamnese mais completo */
+(function(){
+  function el(id){ return document.getElementById(id); }
+  function G(k){ try{ var v=get(k); return Array.isArray(v)?v:[]; }catch(e){ return []; } }
+  function esc(t){ return String(t==null?"":t).replace(/[&<>"']/g,function(c){ return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]; }); }
+  function dig(t){ return String(t||"").replace(/\D/g,""); }
+  function val(id){ var e=el(id); return e?String(e.value||"").trim():""; }
+  function setv(id,v){ var e=el(id); if(e) e.value=v==null?"":v; }
+  var CAMPOS=["respNome","respCpf","respParentesco","respTel"];
+  var PARENTESCOS=["Mãe","Pai","Avó","Avô","Tutor(a) / responsável legal","Outro"];
+
+  function idade(iso){
+    var m=String(iso||"").match(/^(\d{4})-(\d{2})-(\d{2})/); if(!m) return null;
+    var h=new Date(), i=h.getFullYear()-(+m[1]);
+    if(h.getMonth()+1<+m[2] || (h.getMonth()+1===+m[2] && h.getDate()<+m[3])) i--;
+    return i>=0 ? i : null;
+  }
+  function menor(p){ var i=idade(p && (p.nasc||p.nascimento||p.dataNascimento)); return i!==null && i<18; }
+  window.pacienteMenorSistema=menor;
+  function temResp(p){ return !!(p && String(p.respNome||"").trim()); }
+  function descResp(p){ return String(p.respNome||"")+(p.respParentesco?" ("+p.respParentesco+")":"")+(p.respCpf?" — CPF "+p.respCpf:""); }
+  function mascCpf(v){ var d=dig(v).slice(0,11); return d.replace(/^(\d{3})(\d)/,"$1.$2").replace(/^(\d{3})\.(\d{3})(\d)/,"$1.$2.$3").replace(/\.(\d{3})(\d{1,2})$/,".$1-$2"); }
+  function mascTel(v){ var d=dig(v).slice(0,11); if(d.length>10) return "("+d.slice(0,2)+") "+d.slice(2,7)+"-"+d.slice(7); if(d.length>6) return "("+d.slice(0,2)+") "+d.slice(2,6)+"-"+d.slice(6); if(d.length>2) return "("+d.slice(0,2)+") "+d.slice(2); return d; }
+  function opcoes(sel){ return '<option value="">Parentesco</option>'+PARENTESCOS.map(function(o){ return '<option'+(o===sel?" selected":"")+'>'+o+'</option>'; }).join(""); }
+  function caixa(pref,p){
+    p=p||{};
+    return '<div id="'+pref+'RespBox" class="men-box" style="display:none"><b>👨‍👩‍👧 Responsável legal <span>(paciente menor de 18 anos)</span></b>'+
+      '<small>Pai, mãe ou responsável legal. É quem assina os termos e a anamnese.</small>'+
+      '<div class="men-grid">'+
+        '<input id="'+pref+'RespNome" placeholder="Nome completo do responsável" value="'+esc(p.respNome||"")+'">'+
+        '<input id="'+pref+'RespCpf" placeholder="CPF do responsável" inputmode="numeric" maxlength="14" value="'+esc(p.respCpf||"")+'">'+
+        '<select id="'+pref+'RespParentesco">'+opcoes(p.respParentesco||"")+'</select>'+
+        '<input id="'+pref+'RespTel" placeholder="Telefone do responsável" inputmode="tel" maxlength="15" value="'+esc(p.respTel||"")+'">'+
+      '</div></div>';
+  }
+  function ligar(pref,campoNasc){
+    var box=el(pref+"RespBox"); if(!box) return;
+    var nasc=el(campoNasc);
+    function atualizar(){
+      var i=idade(nasc?nasc.value:""), mostrar=(i!==null && i<18) || !!val(pref+"RespNome");
+      box.style.display=mostrar?"":"none";
+    }
+    if(nasc && !nasc.dataset.men){ nasc.dataset.men="1"; nasc.addEventListener("change",atualizar); nasc.addEventListener("input",atualizar); }
+    var c=el(pref+"RespCpf"); if(c && !c.dataset.men){ c.dataset.men="1"; c.addEventListener("input",function(){ c.value=mascCpf(c.value); }); }
+    var t=el(pref+"RespTel"); if(t && !t.dataset.men){ t.dataset.men="1"; t.addEventListener("input",function(){ t.value=mascTel(t.value); }); }
+    atualizar();
+    box._atualizar=atualizar;
+  }
+  function lerCaixa(pref){ return {respNome:val(pref+"RespNome"),respCpf:val(pref+"RespCpf"),respParentesco:val(pref+"RespParentesco"),respTel:val(pref+"RespTel")}; }
+  function avisoSemResp(nasc,r){
+    var i=idade(nasc);
+    if(i!==null && i<18 && !r.respNome) return confirm("Esta paciente tem "+i+" anos (menor de idade) e o responsável legal não foi preenchido.\n\nClique em OK para salvar mesmo assim, ou Cancelar para preencher o responsável.");
+    return true;
+  }
+
+  /* ---------- 1) Formulário de cadastro (tela Pacientes) ---------- */
+  function montarFormPacientes(){
+    if(el("pacRespBox")) return;
+    var t=el("pacEmergTel"); var linha=t && t.closest(".form-row"); if(!linha) return;
+    linha.insertAdjacentHTML("afterend",caixa("pac",{}));
+    ligar("pac","pacNasc");
+  }
+  function limparForm(){ CAMPOS.forEach(function(k){ setv("pac"+k.charAt(0).toUpperCase()+k.slice(1),""); }); var b=el("pacRespBox"); if(b && b._atualizar) b._atualizar(); }
+  var baseMontar=window.montarPacienteDoFormulario;
+  if(typeof baseMontar==="function"){
+    window.montarPacienteDoFormulario=function(){
+      var p=baseMontar.apply(this,arguments);
+      try{ if(p && el("pacRespBox")) Object.assign(p,lerCaixa("pac")); }catch(e){}
+      return p;
+    };
+    try{ montarPacienteDoFormulario=window.montarPacienteDoFormulario; }catch(e){}
+  }
+  var baseCarregar=window.carregarPacienteParaEditar;
+  if(typeof baseCarregar==="function"){
+    window.carregarPacienteParaEditar=function(id){
+      var r=baseCarregar.apply(this,arguments);
+      try{
+        montarFormPacientes();
+        var p=G("pacientes").find(function(x){ return Number(x.id)===Number(id); })||{};
+        setv("pacRespNome",p.respNome); setv("pacRespCpf",p.respCpf); setv("pacRespParentesco",p.respParentesco); setv("pacRespTel",p.respTel);
+        var b=el("pacRespBox"); if(b && b._atualizar) b._atualizar();
+      }catch(e){}
+      return r;
+    };
+    try{ carregarPacienteParaEditar=window.carregarPacienteParaEditar; }catch(e){}
+  }
+  var baseAbrirForm=window.abrirFormularioPacientePro;
+  if(typeof baseAbrirForm==="function"){
+    window.abrirFormularioPacientePro=function(){
+      var r=baseAbrirForm.apply(this,arguments);
+      try{ montarFormPacientes(); var ed=false; try{ ed=!!pacienteEditandoId; }catch(e){} if(!ed) limparForm(); }catch(e){}
+      return r;
+    };
+    try{ abrirFormularioPacientePro=window.abrirFormularioPacientePro; }catch(e){}
+  }
+  var baseSalvarPac=window.salvarPaciente;
+  if(typeof baseSalvarPac==="function"){
+    window.salvarPaciente=function(){
+      if(el("pacRespBox") && !avisoSemResp(val("pacNasc"),lerCaixa("pac"))) return false;
+      var r=baseSalvarPac.apply(this,arguments);
+      if(r && r!==false){ var ed=false; try{ ed=!!pacienteEditandoId; }catch(e){} if(!ed) setTimeout(limparForm,50); }
+      return r;
+    };
+    try{ salvarPaciente=window.salvarPaciente; }catch(e){}
+  }
+
+  /* ---------- 2) Editar cadastro dentro da Central ---------- */
+  var baseEditar=window.editarProntuarioProfissional;
+  if(typeof baseEditar==="function"){
+    window.editarProntuarioProfissional=function(){
+      var r=baseEditar.apply(this,arguments);
+      try{
+        var p=null; try{ p=pacienteAtualInline(); }catch(e){}
+        var t=el("proEmergTel"); var grupo=t && t.closest(".prontuario-form-group");
+        if(grupo && !el("proRespBox")){
+          var grid=grupo.closest(".prontuario-edit-grid");
+          (grid||grupo).insertAdjacentHTML("afterend",caixa("pro",p||{}));
+          ligar("pro","proNasc");
+        }
+      }catch(e){ console.warn("Responsável (editar):",e); }
+      return r;
+    };
+    try{ editarProntuarioProfissional=window.editarProntuarioProfissional; }catch(e){}
+  }
+  var baseSalvarPro=window.salvarProntuarioProfissional;
+  if(typeof baseSalvarPro==="function"){
+    window.salvarProntuarioProfissional=async function(){
+      if(el("proRespBox")){
+        var dados=lerCaixa("pro");
+        if(!avisoSemResp(val("proNasc"),dados)) return false;
+        try{
+          var id=window.__prontuarioIdEditando, nome=window.__prontuarioNomeEditando;
+          var lista=G("pacientes"), p=lista.find(function(x){ return id!=null && String(x.id)===String(id); }) || lista.find(function(x){ return x.nome===nome; });
+          if(p){ Object.assign(p,dados); set("pacientes",lista); }
+        }catch(e){}
+      }
+      return baseSalvarPro.apply(this,arguments);
+    };
+    try{ salvarProntuarioProfissional=window.salvarProntuarioProfissional; }catch(e){}
+  }
+
+  /* ---------- 3) Online: o responsável vai junto no contato de emergência ---------- */
+  var baseParaOnline=window.pacienteParaOnlineSistema;
+  if(typeof baseParaOnline==="function"){
+    window.pacienteParaOnlineSistema=function(p){
+      var o=baseParaOnline.apply(this,arguments);
+      try{ if(o && p && temResp(p)){ o.emergency_contact=Object.assign({},o.emergency_contact||{},{responsavel:{nome:p.respNome||"",cpf:p.respCpf||"",parentesco:p.respParentesco||"",telefone:p.respTel||""}}); } }catch(e){}
+      return o;
+    };
+    try{ pacienteParaOnlineSistema=window.pacienteParaOnlineSistema; }catch(e){}
+  }
+  var baseBaixarPac=window.baixarPacientesOnlineSistema;
+  if(typeof baseBaixarPac==="function"){
+    window.baixarPacientesOnlineSistema=async function(){
+      var r=await baseBaixarPac.apply(this,arguments);
+      try{
+        var o=configOnlineSistema(), db=clienteSupabaseSistema();
+        if(o && o.ativo && o.clinicId && db){
+          var q=await db.from("patients").select("id,emergency_contact").eq("clinic_id",o.clinicId);
+          var mapa={}; (q.data||[]).forEach(function(x){ var rp=x.emergency_contact && x.emergency_contact.responsavel; if(rp && rp.nome) mapa[String(x.id)]=rp; });
+          if(Object.keys(mapa).length){
+            var lista=G("pacientes"), mudou=false;
+            lista.forEach(function(p){ var rp=mapa[String(p.onlineId||"")]; if(rp){ p.respNome=rp.nome||""; p.respCpf=rp.cpf||""; p.respParentesco=rp.parentesco||""; p.respTel=rp.telefone||""; mudou=true; } });
+            if(mudou) set("pacientes",lista);
+          }
+        }
+      }catch(e){ console.warn("Responsável (baixar):",e); }
+      return r;
+    };
+    try{ baixarPacientesOnlineSistema=window.baixarPacientesOnlineSistema; }catch(e){}
+  }
+
+  /* ---------- 4) Termos de autorização ---------- */
+  function pacientePorNome(nome){ try{ return getPacienteSelecionado(nome)||null; }catch(e){ return G("pacientes").find(function(x){ return x.nome===nome; })||null; } }
+  var basePreencher=window.preencherTermoAutomatico;
+  if(typeof basePreencher==="function"){
+    window.preencherTermoAutomatico=function(){
+      var r=basePreencher.apply(this,arguments);
+      try{
+        var t=el("autTextoEditavel"), p=pacientePorNome(val("autPaciente"));
+        avisoAutorizacao(p);
+        if(!t || !t.value || !p || !(menor(p) || temResp(p))) return r;
+        var v=t.value, i=idade(p.nasc||p.nascimento);
+        var bloco="RESPONSÁVEL LEGAL (paciente menor de idade"+(i!==null?", "+i+" anos":"")+")\n"+
+          "Nome: "+(p.respNome||"______________________")+"\n"+
+          "CPF: "+(p.respCpf||"______________________")+"\n"+
+          "Parentesco: "+(p.respParentesco||"______________________")+"\n"+
+          "Telefone: "+(p.respTel||"______________________")+"\n"+
+          "Eu, responsável legal pelo(a) paciente acima, declaro que li e entendi este termo, tirei minhas dúvidas e autorizo a realização do procedimento descrito.\n\n";
+        if(v.indexOf("RESPONSÁVEL LEGAL (paciente menor")<0){
+          if(v.indexOf("PROCEDIMENTO A SER REALIZADO")>=0) v=v.replace("PROCEDIMENTO A SER REALIZADO",bloco+"PROCEDIMENTO A SER REALIZADO");
+          else v=bloco+v;
+        }
+        var linhaResp="ASSINATURA DO RESPONSÁVEL LEGAL\n"+(p.respNome||"______________________")+(p.respCpf?" — CPF "+p.respCpf:"")+(p.respParentesco?" ("+p.respParentesco+")":"")+"\nResponsável por: "+p.nome;
+        var comNome="ASSINATURA DO PACIENTE\n"+p.nome+(p.cpf?" — CPF "+p.cpf:"");
+        if(v.indexOf(comNome)>=0) v=v.replace(comNome,linhaResp);
+        else if(v.indexOf("ASSINATURA DO PACIENTE")>=0) v=v.replace("ASSINATURA DO PACIENTE",linhaResp);
+        t.value=v;
+      }catch(e){ console.warn("Termo (responsável):",e); }
+      return r;
+    };
+    try{ preencherTermoAutomatico=window.preencherTermoAutomatico; }catch(e){}
+  }
+  function avisoAutorizacao(p){
+    var t=el("autTextoEditavel"); if(!t) return;
+    var a=el("menAvisoAut");
+    if(!p || !menor(p)){ if(a) a.remove(); return; }
+    var html=temResp(p)
+      ? '👨‍👩‍👧 <b>Paciente menor de idade.</b> Quem assina este termo é o responsável legal: <b>'+esc(descResp(p))+'</b>.'
+      : '⚠️ <b>Paciente menor de idade sem responsável cadastrado.</b> Abra a Central do paciente → <b>Editar cadastro</b> e preencha o responsável legal antes de assinar.';
+    if(!a){ t.insertAdjacentHTML("beforebegin",'<div id="menAvisoAut" class="men-aviso"></div>'); a=el("menAvisoAut"); }
+    a.className="men-aviso"+(temResp(p)?"":" falta"); a.innerHTML=html;
+  }
+  function trocarRotulo(p,fn){
+    if(!p || !(menor(p)||temResp(p))) return fn();
+    var abrir=window.open;
+    var nomeResp=temResp(p)?descResp(p):"______________________";
+    window.open=function(){
+      var w=abrir.apply(window,arguments);
+      try{
+        if(w && w.document){
+          var wr=w.document.write.bind(w.document);
+          w.document.write=function(h){
+            h=String(h).split("Assinatura digital do paciente").join("Assinatura digital do responsável legal — "+esc(nomeResp))
+              .split(">Assinatura do paciente<").join(">Assinatura do responsável legal — "+esc(nomeResp)+"<");
+            return wr(h);
+          };
+        }
+      }catch(e){}
+      return w;
+    };
+    try{ return fn(); } finally{ window.open=abrir; }
+  }
+  var baseImprimir=window.imprimirTermo;
+  if(typeof baseImprimir==="function"){
+    window.imprimirTermo=function(){ var self=this, args=arguments; return trocarRotulo(pacientePorNome(val("autPaciente")),function(){ return baseImprimir.apply(self,args); }); };
+    try{ imprimirTermo=window.imprimirTermo; }catch(e){}
+  }
+  var baseImprimirSalva=window.imprimirAutorizacaoSalva;
+  if(typeof baseImprimirSalva==="function"){
+    window.imprimirAutorizacaoSalva=function(id){
+      var self=this, args=arguments, x=G("autorizacoes").find(function(a){ return a.id===id || String(a.id)===String(id); });
+      return trocarRotulo(x?pacientePorNome(x.paciente):null,function(){ return baseImprimirSalva.apply(self,args); });
+    };
+    try{ imprimirAutorizacaoSalva=window.imprimirAutorizacaoSalva; }catch(e){}
+  }
+
+  /* ---------- 5) Central: etiqueta de menor + responsável no Cadastro + Anamnese completa ---------- */
+  var ROT={alergias:"Alergia",medicamentos:"Usa medicamentos",doencas:"Doença pré-existente",gestante:"Gestante ou lactante",queloide:"Histórico de queloide",anticoagulante:"Usa anticoagulante",diabetes:"Diabetes, pressão alta ou autoimune",herpes:"Herpes",cirurgia:"Cirurgia recente",marcapasso:"Marca-passo ou implante metálico",acidos:"Usa ácidos na pele"};
+  function detalheAnamnese(x){
+    var h=x.historicoSaude||{}, partes=[];
+    var sim=Object.keys(h).filter(function(k){ return h[k] && h[k].resposta==="Sim"; }).map(function(k){ return esc(ROT[k]||k)+(h[k].observacao?" ("+esc(h[k].observacao)+")":""); });
+    var link=x.origem==="link" || /Preenchida pela paciente pelo link/.test(String(x.obs||""));
+    if(link) partes.push('<span class="men-tag">📋 Preenchida pela paciente pelo link</span>');
+    if(Object.keys(h).length) partes.push(sim.length?'<div class="men-alerta">⚠️ <b>Saúde:</b> '+sim.join(", ")+'</div>':'<div class="men-ok">✅ Nenhum alerta de saúde marcado</div>');
+    if(x.med) partes.push('<div>💊 <b>Medicamentos:</b> '+esc(x.med)+'</div>');
+    var he=x.historicoEstetico||{};
+    if(he.fez==="Sim" || he.procedimento) partes.push('<div>✨ <b>Procedimentos anteriores:</b> '+esc(he.procedimento||"Sim")+(he.teveIntercorrencia==="Sim"?' · <b>Teve intercorrência:</b> '+esc(he.intercorrencia||"sim"):"")+'</div>');
+    if(x.hab) partes.push('<div>🌙 <b>Hábitos:</b> '+esc(x.hab)+'</div>');
+    var resp=String(x.obs||"").match(/Assinada pelo responsável legal: (.*?)\. Autorizou/);
+    if(resp) partes.push('<div>👨‍👩‍👧 <b>Assinada pelo responsável:</b> '+esc(resp[1])+'</div>');
+    if(x.assinatura && /^data:image\//.test(x.assinatura)) partes.push('<div class="men-ass"><small>Assinatura</small><img src="'+x.assinatura+'" alt="Assinatura"></div>');
+    return partes.length?'<div class="men-det">'+partes.join("")+'</div>':"";
+  }
+  function decorarCentral(){
+    var area=el("areaProntuario"); if(!area) return;
+    var p=null; try{ p=pacienteAtualInline(); }catch(e){} if(!p) return;
+    var hero=area.querySelector(".prontuario-paciente-hero");
+    if(hero && !hero.querySelector(".men-badge")){
+      var ident=hero.querySelector(".prontuario-identidade > div:last-child") || hero.querySelector(".prontuario-identidade");
+      if(ident && menor(p)){
+        var i=idade(p.nasc||p.nascimento);
+        ident.insertAdjacentHTML("beforeend", temResp(p)
+          ? '<div class="men-badge">👨‍👩‍👧 Menor de idade ('+i+' anos) · Responsável: '+esc(p.respNome)+(p.respParentesco?" ("+esc(p.respParentesco)+")":"")+'</div>'
+          : '<div class="men-badge falta" onclick="editarProntuarioProfissional()" title="Clique para cadastrar o responsável">⚠️ Menor de idade ('+i+' anos) sem responsável legal — cadastrar</div>');
+      }else if(ident){ ident.insertAdjacentHTML("beforeend",'<i class="men-badge" style="display:none"></i>'); }
+    }
+    var grid=area.querySelector(".prontuario-dados-grid");
+    if(grid && !grid.querySelector(".men-dado") && (temResp(p)||menor(p))){
+      grid.insertAdjacentHTML("beforeend",'<div class="prontuario-dado men-dado" style="grid-column:1/-1"><small>Responsável legal</small>'+(temResp(p)?esc(descResp(p))+(p.respTel?" · Tel. "+esc(p.respTel):""):"<b style='color:#a3332b'>Não cadastrado (paciente menor de idade)</b>")+'</div>');
+    }
+    var aba=""; try{ aba=prontuarioAbaAtual; }catch(e){}
+    if(aba==="anamnese"){
+      var bloco=[].find.call(area.querySelectorAll(".prontuario-bloco"),function(b){ var h=b.querySelector("h3"); return h && /^Anamnese$/i.test(h.textContent.trim()); });
+      if(bloco && !bloco.dataset.men){
+        var regs=bloco.querySelectorAll(".prontuario-registro");
+        var lista=G("anamnese").filter(function(x){ try{ return registroDoPacienteProntuarioSistema(x,p); }catch(e){ return x.paciente===p.nome; } }).slice().reverse();
+        if(regs.length===lista.length){
+          bloco.dataset.men="1";
+          [].forEach.call(regs,function(r,ix){ var d=detalheAnamnese(lista[ix]); if(d) r.insertAdjacentHTML("beforeend",d); });
+        }
+      }
+    }
+  }
+  var pend=false;
+  function agendar(){ if(pend) return; pend=true; requestAnimationFrame(function(){ pend=false; try{ decorarCentral(); }catch(e){ console.warn("Central (v43):",e); } try{ montarFormPacientes(); }catch(e){} }); }
+  function observar(){ var alvo=document.querySelector(".main")||el("app")||document.body; new MutationObserver(agendar).observe(alvo,{childList:true,subtree:true}); agendar(); }
+  if(document.readyState==="loading") document.addEventListener("DOMContentLoaded",observar); else observar();
+
+  var css=document.createElement("style");
+  css.textContent=
+    ".men-box{border:1px solid #f0d2a6;background:#fff7ec;border-radius:14px;padding:12px 14px;margin:10px 0}.men-box>b{display:block;color:#7a4f1c}.men-box>b span{font-weight:400;color:#9a7a5c;font-size:13px}"+
+    ".men-box>small{display:block;color:#8a7a6c;margin:2px 0 8px}.men-grid{display:grid;grid-template-columns:2fr 1fr 1fr 1fr;gap:8px}.men-grid input,.men-grid select{margin:0}"+
+    ".prontuario-edit-card .men-box{margin:12px 0}"+
+    ".men-badge{display:inline-block;margin-top:6px;padding:4px 10px;border-radius:99px;background:#eef4ff;color:#2b4a7a;font-size:12px;font-weight:700}.men-badge.falta{background:#fde8e6;color:#8f2a22;cursor:pointer}"+
+    ".men-aviso{background:#eef4ff;border:1px solid #c9d8f2;color:#2b4a7a;border-radius:12px;padding:10px 12px;margin:8px 0;font-size:14px}.men-aviso.falta{background:#fde8e6;border-color:#f0c4bd;color:#8f2a22}"+
+    ".men-det{margin-top:8px;padding-top:8px;border-top:1px dashed var(--line,#ead9cf);display:grid;gap:4px;font-size:13px}"+
+    ".men-tag{justify-self:start;background:#eef7f0;color:#2f6b3c;border-radius:99px;padding:2px 10px;font-size:12px;font-weight:700}"+
+    ".men-alerta{color:#8f2a22}.men-ok{color:#2f6b3c}.men-ass small{display:block;color:#8a7a6c}.men-ass img{max-width:220px;max-height:80px;border:1px solid #eee;border-radius:8px;background:#fff}"+
+    "@media(max-width:700px){.men-grid{grid-template-columns:1fr 1fr}}";
   document.head.appendChild(css);
 })();
 </script>

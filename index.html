@@ -19600,7 +19600,7 @@ document.addEventListener("DOMContentLoaded",function(){
   }
 
   /* ---------- Central do paciente mais enxuta, com alertas ---------- */
-  const ALERTAS={alergias:"Alergia",medicamentos:"Usa medicamentos",gestante:"Gestante ou lactante",anticoagulante:"Usa anticoagulante",queloide:"Histórico de queloide",marcapasso:"Marca-passo",implante:"Implante metálico",herpes:"Herpes",diabetes:"Diabetes, pressão alta ou autoimune",doencas:"Doença pré-existente",cirurgia:"Cirurgia recente",acidos:"Usa ácidos na pele"};
+  const ALERTAS={alergias:"Alergia",medicamentos:"Usa medicamentos",gestante:"Gestante ou lactante",anticoagulante:"Usa anticoagulante",queloide:"Histórico de queloide",marcapasso:"Marca-passo",implante:"Implante metálico",herpes:"Herpes",diabetes:"Diabetes",pressao:"Pressão alta",autoimune:"Doença autoimune",doencas:"Doença pré-existente",cirurgia:"Cirurgia recente",acidos:"Usa ácidos na pele"};
   function ultimaAnamnese(p){
     try{ const l=get("anamnese").filter(x=>registroDoPacienteProntuarioSistema(x,p)); return l.sort((a,b)=>String(b.data||"").localeCompare(String(a.data||""))||(Number(b.id)-Number(a.id)))[0]||null; }catch(e){ return null; }
   }
@@ -21109,7 +21109,7 @@ document.addEventListener("DOMContentLoaded",function(){
 <script>
 /* v25: proteção contra dois aparelhos marcarem o mesmo horário + versão no menu */
 (function(){
-  var VERSAO_TELA="v49";
+  var VERSAO_TELA="v50";
   var DATA_VERSAO="21/12/2026";
 
   /* ---------- Versão no menu ---------- */
@@ -23557,7 +23557,7 @@ document.addEventListener("DOMContentLoaded",function(){
       pacienteId:String(p.id), pacienteOnlineId:p.onlineId?String(p.onlineId):"",
       data:String(f.responded_at||new Date().toISOString()).slice(0,10),
       queixa:an.queixa||"", objetivo:an.objetivo||"",
-      historicoEstetico:{fez:he.fez||"",procedimento:he.procedimento||"",procedimentos:"",data:"",local:"",profissional:"",teveIntercorrencia:he.teveIntercorrencia||"",intercorrencia:he.intercorrencia||""},
+      historicoEstetico:{fez:he.fez||"",procedimento:he.procedimento||"",procedimentos:he.procedimentos||"",data:"",local:"",profissional:"",teveIntercorrencia:he.teveIntercorrencia||"",intercorrencia:he.intercorrencia||""},
       fototipo:"", tipoPele:"", checks:[], historicoSaude:an.historicoSaude||{}, avaliacaoCorporal:{},
       melasma:"", acne:"", flacidez:"", celulite:"", peso:"", altura:"",
       med:an.med||"", hab:an.hab||"",
@@ -23908,7 +23908,7 @@ document.addEventListener("DOMContentLoaded",function(){
   }
 
   /* ---------- 5) Central: etiqueta de menor + responsável no Cadastro + Anamnese completa ---------- */
-  var ROT={alergias:"Alergia",medicamentos:"Usa medicamentos",doencas:"Doença pré-existente",gestante:"Gestante ou lactante",queloide:"Histórico de queloide",anticoagulante:"Usa anticoagulante",diabetes:"Diabetes, pressão alta ou autoimune",herpes:"Herpes",cirurgia:"Cirurgia recente",marcapasso:"Marca-passo",implante:"Implante metálico",acidos:"Usa ácidos na pele"};
+  var ROT={alergias:"Alergia",medicamentos:"Usa medicamentos",doencas:"Doença pré-existente",gestante:"Gestante ou lactante",queloide:"Histórico de queloide",anticoagulante:"Usa anticoagulante",diabetes:"Diabetes",pressao:"Pressão alta",autoimune:"Doença autoimune",herpes:"Herpes",cirurgia:"Cirurgia recente",marcapasso:"Marca-passo",implante:"Implante metálico",acidos:"Usa ácidos na pele"};
   function detalheAnamnese(x){
     var h=x.historicoSaude||{}, partes=[];
     var sim=Object.keys(h).filter(function(k){ return h[k] && h[k].resposta==="Sim"; }).map(function(k){ return esc(ROT[k]||k)+(h[k].observacao?" ("+esc(h[k].observacao)+")":""); });
@@ -24114,7 +24114,9 @@ document.addEventListener("DOMContentLoaded",function(){
     gestante:[["sit","Situação","Situação","sel:Gestante|Amamentando"],["tempo","Tempo","Quantas semanas / meses?"]],
     queloide:[["local","Local","Em qual local do corpo?"]],
     anticoagulante:[["qual","Qual","Qual medicamento?"]],
-    diabetes:[["qual","Qual","Qual condição? (diabetes, pressão alta, autoimune...)"],["controle","Controle","Está controlada? Usa remédio?"]],
+    diabetes:[["tipo","Tipo","Qual tipo?","sel:Tipo 1|Tipo 2|Gestacional|Não sei"],["controle","Controle","Está controlada? Usa insulina ou remédio?"]],
+    pressao:[["remedio","Toma remédio","Toma remédio para pressão?","sel:Sim|Não"],["qual","Qual","Qual remédio?"]],
+    autoimune:[["qual","Qual","Qual doença? (lúpus, vitiligo, psoríase, tireoide...)"],["trat","Tratamento","Faz tratamento? Qual?"]],
     herpes:[["local","Local","Em qual local?"],["freq","Frequência","Com que frequência aparece?"]],
     cirurgia:[["qual","Qual","Qual cirurgia?"],["quando","Quando","Quando foi?"]],
     marcapasso:[],
@@ -24166,16 +24168,17 @@ document.addEventListener("DOMContentLoaded",function(){
   function montarSaude(){
     var box=el("historicoSaudeInteligente"); if(!box || box.dataset.anm) return;
     box.dataset.anm="1";
-    /* marca-passo e implante metálico viram duas perguntas */
-    var mp=box.querySelector('.saude-item[data-key="marcapasso"]');
-    if(mp && !box.querySelector('.saude-item[data-key="implante"]')){
-      var st=mp.querySelector("strong"); if(st) st.textContent="Tem marca-passo?";
-      mp.insertAdjacentHTML("afterend",
-        '<div class="saude-item" data-key="implante"><div class="saude-topo"><strong>Tem implante metálico (pinos, placas, próteses)?</strong><div class="saude-opcoes">'+
-        '<label><input type="radio" name="saude_implante" value="Sim" onchange="toggleSaudeObs(\'implante\')">Sim</label>'+
-        '<label><input type="radio" name="saude_implante" value="Não" onchange="toggleSaudeObs(\'implante\')" checked>Não</label>'+
-        '</div></div><input class="saude-obs" id="obs_implante" placeholder="Qual implante / observação"></div>');
-    }
+    /* perguntas que eram juntas viram uma para cada */
+    var ROTULOS={marcapasso:"Tem marca-passo?",diabetes:"Tem diabetes?"};
+    Object.keys(ROTULOS).forEach(function(k){ var it=box.querySelector('.saude-item[data-key="'+k+'"] strong'); if(it) it.textContent=ROTULOS[k]; });
+    [["marcapasso","implante","Tem implante metálico (pinos, placas, próteses)?"],["diabetes","pressao","Tem pressão alta?"],["pressao","autoimune","Tem doença autoimune?"]].forEach(function(n){
+      var antes=box.querySelector('.saude-item[data-key="'+n[0]+'"]'); if(!antes || box.querySelector('.saude-item[data-key="'+n[1]+'"]')) return;
+      antes.insertAdjacentHTML("afterend",
+        '<div class="saude-item" data-key="'+n[1]+'"><div class="saude-topo"><strong>'+n[2]+'</strong><div class="saude-opcoes">'+
+        '<label><input type="radio" name="saude_'+n[1]+'" value="Sim" onchange="toggleSaudeObs(\''+n[1]+'\')">Sim</label>'+
+        '<label><input type="radio" name="saude_'+n[1]+'" value="Não" onchange="toggleSaudeObs(\''+n[1]+'\')" checked>Não</label>'+
+        '</div></div><input class="saude-obs" id="obs_'+n[1]+'" placeholder="Observação"></div>');
+    });
     [].forEach.call(box.querySelectorAll(".saude-item"),function(item){
       var key=item.dataset.key, obs=el("obs_"+key); if(!obs || obs.dataset.anm) return;
       obs.dataset.anm="1"; obs.classList.add("anm-oculto");
@@ -24235,18 +24238,77 @@ document.addEventListener("DOMContentLoaded",function(){
       }});
   }
 
-  function montar(){ try{ montarSaude(); }catch(e){ console.warn("Anamnese (saúde):",e); } try{ montarHabitos(); }catch(e){ console.warn("Anamnese (hábitos):",e); } }
+  /* ---------- procedimentos estéticos anteriores: marcar vários ---------- */
+  function montarProcedimentos(){
+    var sel=el("histProcedimento"), lista=el("histProcedimentosMultiplos"), fez=el("histFezProcedimento");
+    if(!sel || !lista || sel.dataset.anm) return;
+    sel.dataset.anm="1";
+    var nomes=[].map.call(sel.options,function(o){ return o.value||o.text; }).filter(function(v){ return v && !/^Selecione/i.test(v); });
+    var marcados=[];
+    var cx=document.createElement("div"); cx.className="anm-procs"; cx.id="anmProcs";
+    cx.innerHTML='<select id="anmProcAdd"><option value="">+ Escolha um procedimento para adicionar</option>'+nomes.map(function(n){ return '<option>'+esc(n)+'</option>'; }).join("")+'</select>'+
+      '<small>Escolha um de cada vez no rolo: cada um entra na lista abaixo, onde dá para escrever quando foi e como foi. Para tirar, toque no ✕.</small><div class="anm-chips" id="anmProcSel"></div>';
+    var rotulo=sel.closest("label"); if(rotulo){ rotulo.classList.add("hist-estetico-full"); var sp=rotulo.querySelector("span"); if(sp) sp.textContent="Quais procedimentos? (pode escolher vários)"; }
+    sel.style.display="none"; sel.parentNode.insertBefore(cx,sel.nextSibling);
+    function pintar(){
+      var box=cx.querySelector("#anmProcSel");
+      box.innerHTML=marcados.map(function(n){ return '<button type="button" class="anm-chip on" data-p="'+esc(n)+'" title="Tirar">'+esc(n)+' ✕</button>'; }).join("");
+      [].forEach.call(cx.querySelectorAll("#anmProcAdd option"),function(o){ if(o.value) o.disabled=marcados.indexOf(o.value)>=0; });
+    }
+    function linhas(){ return String(D_TA.get.call(lista)||"").split("\n"); }
+    function poeNaLista(n,on){
+      var ls=linhas().filter(function(l){ return l.trim(); });
+      var tem=ls.some(function(l){ return l.replace(/^•\s*/,"").split(" – ")[0].trim()===n; });
+      if(on && !tem) ls.push("• "+n+" – ");
+      if(!on) ls=ls.filter(function(l){ return l.replace(/^•\s*/,"").split(" – ")[0].trim()!==n; });
+      D_TA.set.call(lista,ls.join("\n"));
+    }
+    cx.addEventListener("click",function(ev){
+      var b=ev.target.closest(".anm-chip"); if(!b) return;
+      var n=b.getAttribute("data-p"), i=marcados.indexOf(n); if(i<0) return;
+      marcados.splice(i,1); poeNaLista(n,false); pintar();
+    });
+    cx.querySelector("#anmProcAdd").addEventListener("change",function(){
+      var n=this.value; this.value=""; if(!n || marcados.indexOf(n)>=0) return;
+      marcados.push(n); poeNaLista(n,true); pintar();
+      if(fez && fez.value!=="Sim") fez.value="Sim";
+    });
+    /* o sistema continua salvando "procedimento" como antes: agora com todos os marcados */
+    Object.defineProperty(sel,"value",{configurable:true,
+      get:function(){ return marcados.join(", "); },
+      set:function(v){ marcados=String(v||"").split(/\s*,\s*/).filter(function(x){ return x; }); pintar(); }});
+    function mostrarProcs(){ var r=rotulo||cx; r.style.display=(fez && fez.value==="Não")?"none":""; }
+    if(fez){ fez.addEventListener("change",mostrarProcs); }
+    mostrarProcs();
+  }
+  /* ---------- ordem da ficha: saúde → hábitos → procedimentos anteriores → avaliação facial → corporal ---------- */
+  function ordenar(){
+    var saude=el("historicoSaudeInteligente"), ta=el("anaHabitos"); if(!saude || !ta) return;
+    var rot=ta.closest("label.ana-campo") || ta.parentElement; if(!rot || rot.dataset.anmOrdem) return;
+    rot.dataset.anmOrdem="1";
+    var titulo=document.createElement("h3"); titulo.className="anm-tit"; titulo.textContent="Hábitos de vida";
+    saude.parentNode.insertBefore(titulo,saude.nextSibling);
+    titulo.parentNode.insertBefore(rot,titulo.nextSibling);
+    var sp=rot.querySelector(":scope > span"); if(sp) sp.style.display="none";
+    var b=rot.querySelector(".anm-habitos > b"); if(b) b.style.display="none";
+  }
+  function montar(){ try{ montarSaude(); }catch(e){ console.warn("Anamnese (saúde):",e); } try{ montarHabitos(); }catch(e){ console.warn("Anamnese (hábitos):",e); } try{ montarProcedimentos(); }catch(e){ console.warn("Anamnese (procedimentos):",e); } try{ ordenar(); }catch(e){ console.warn("Anamnese (ordem):",e); } }
   if(document.readyState==="loading") document.addEventListener("DOMContentLoaded",montar); else montar();
   setTimeout(montar,1500);
 
   var css=document.createElement("style");
   css.textContent=
     ".saude-obs.anm-oculto,.saude-obs.anm-oculto.ativa{display:none!important}"+
+    /* a autorização é gerada em "Novo procedimento" ou em Autorizações, não a partir dos procedimentos antigos */
+    "#painelAutorizacaoAnamnese{display:none!important}"+
+    ".anm-tit{color:var(--gold);margin-top:14px}"+
     ".anm-box{display:grid;gap:8px;margin:10px 0 2px;padding:10px 12px;background:#fffaf4;border:1px solid #efdcc6;border-radius:12px}"+
     ".anm-linha{display:grid;grid-template-columns:minmax(180px,38%) 1fr;gap:10px;align-items:center;font-size:14px;color:#5a4a3c;margin:0}.anm-linha input,.anm-linha select{margin:0}"+
     ".anm-habitos{border:1px solid #efdcc6;border-radius:14px;padding:12px 14px;margin:8px 0;background:#fffdfa}.anm-habitos>b{display:block;margin-bottom:6px;color:var(--gold,#9a6524)}"+
     ".anm-hab{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:7px 0;border-top:1px dashed #efdcc6;font-size:14px}.anm-hab:first-of-type{border-top:0}"+
     ".anm-hab-op{display:flex;gap:12px;align-items:center;flex-wrap:wrap}.anm-hab-op label{display:flex;gap:4px;align-items:center;margin:0;cursor:pointer}.anm-hab-op input{width:auto;margin:0}.anm-hab-op select{width:auto!important;min-width:130px;margin:0!important;padding:6px 8px}"+
+    ".anm-procs{grid-column:1/-1}.anm-procs select{margin:0}.anm-procs small{display:block;color:#7a6a5c;margin:6px 0 8px}.anm-chips{display:flex;flex-wrap:wrap;gap:6px}"+
+    ".anm-chip{border:1px solid #e2cdb4;background:#fff;color:#5a4a3c;border-radius:99px;padding:6px 12px;font-size:13px;cursor:pointer;width:auto;margin:0;box-shadow:none}.anm-chip.on{background:#c9944a;border-color:#c9944a;color:#fff;font-weight:700}"+
     "@media(max-width:700px){.anm-linha{grid-template-columns:1fr;gap:4px}.anm-hab{flex-direction:column;align-items:flex-start}}";
   document.head.appendChild(css);
 })();

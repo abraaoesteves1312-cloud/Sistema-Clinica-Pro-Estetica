@@ -45,7 +45,10 @@
   .perg.sim input.obs{display:block}
   .perg .subs{display:none;margin-top:6px}
   .perg.sim .subs{display:block}
-  .perg label.sub{display:block;font-size:14px;font-weight:600;margin:8px 0 0}
+  .perg label.sub,.perg span.sub{display:block;font-size:14px;font-weight:600;margin:8px 0 0}
+  .chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
+  .chip{flex:none;font-size:14px;font-weight:600;padding:9px 12px;border-radius:99px;border:1px solid #dcc9b5;background:#fffaf6;color:#5a4a3c}
+  .chip.on{background:#c9944a;border-color:#c9944a;color:#fff}
   .perg label.sub input,.perg label.sub select{margin-top:4px}
   .perg.falta{border-color:#d9534f;background:#fff6f5}
   .botoes{display:flex;gap:10px;margin-top:18px}
@@ -83,7 +86,9 @@
     ["gestante","Está gestante ou amamentando?",[["sit","Situação","Situação","sel:Gestante|Amamentando"],["tempo","Tempo","Quantas semanas / meses?"]]],
     ["queloide","Tem histórico de queloide (cicatriz alta)?",[["local","Local","Em qual local do corpo?"]]],
     ["anticoagulante","Usa anticoagulante (afina o sangue)?",[["qual","Qual","Qual medicamento?"]]],
-    ["diabetes","Tem diabetes, pressão alta ou doença autoimune?",[["qual","Qual","Qual condição?"],["controle","Controle","Está controlada? Usa remédio?"]]],
+    ["diabetes","Tem diabetes?",[["tipo","Tipo","Qual tipo?","sel:Tipo 1|Tipo 2|Gestacional|Não sei"],["controle","Controle","Está controlada? Usa insulina ou remédio?"]]],
+    ["pressao","Tem pressão alta?",[["remedio","Toma remédio","Toma remédio para pressão?","sel:Sim|Não"],["qual","Qual","Qual remédio?"]]],
+    ["autoimune","Tem doença autoimune? (lúpus, vitiligo, psoríase, tireoide...)",[["qual","Qual","Qual doença?"],["trat","Tratamento","Faz tratamento? Qual?"]]],
     ["herpes","Tem herpes ativa ou que volta com frequência?",[["local","Local","Em qual local?"],["freq","Frequência","Com que frequência aparece?"]]],
     ["cirurgia","Fez alguma cirurgia recente?",[["qual","Qual","Qual cirurgia?"],["quando","Quando","Quando foi?"]]],
     ["marcapasso","Tem marca-passo?",[]],
@@ -91,6 +96,7 @@
     ["acidos","Usa ácidos ou cremes fortes na pele?",[["qual","Qual","Qual ácido ou produto?"],["tempo","Há quanto tempo","Há quanto tempo usa?"]]]
   ];
   var INT=["Leve","Moderada","Intensa"];
+  var PROCS=["Limpeza de pele","Peeling","Microagulhamento","Laser","Luz pulsada","Radiofrequência","Botox","Preenchimento","Bioestimulador","Fios de PDO","Skinbooster","Harmonização facial","Depilação a laser","Drenagem linfática","Massagem modeladora","Criolipólise","Ultrassom microfocado","Enzimas","Tratamento de celulite","Tratamento de estrias"];
   var HAB=[
     ["fuma","Fuma","Fuma (cigarro, vape)?",INT,"Quanto?"],
     ["alcool","Álcool","Bebe bebida alcoólica?",INT,"Quanto?"],
@@ -173,7 +179,9 @@
         '<label class="c">Outros hábitos ou observações <span class="opc">(opcional)</span><textarea id="fHab"></textarea></label>'+
         '<div class="perg" data-k="estetico"><b>Já fez algum procedimento estético?</b><div class="sn">'+
           '<label><input type="radio" name="s_estetico" value="Sim">Sim</label><label><input type="radio" name="s_estetico" value="Não">Não</label></div>'+
-          '<input class="obs" id="o_estetico" placeholder="Qual procedimento e quando?">'+
+          '<div class="subs"><label class="sub">Quais? Escolha um de cada vez:<select id="fProcAdd"><option value="">+ Adicionar procedimento</option>'+PROCS.map(function(n){ return '<option>'+n+'</option>'; }).join("")+'</select></label><div class="chips" id="fProcSel"></div>'+
+          '<label class="sub">Outro procedimento <span class="opc">(opcional)</span><input id="o_estetico_outro"></label>'+
+          '<label class="sub">Quando foi o último?<input id="o_estetico_quando" placeholder="Ex.: março de 2025"></label></div>'+
         '</div>'+
         '<div class="perg" data-k="intercorrencia"><b>Já teve alguma reação ou problema em procedimento estético?</b><div class="sn">'+
           '<label><input type="radio" name="s_intercorrencia" value="Sim">Sim</label><label><input type="radio" name="s_intercorrencia" value="Não">Não</label></div>'+
@@ -206,6 +214,8 @@
     el("fCep").addEventListener("input",function(){ if(dig(v("fCep")).length===8) buscarCep(); });
     el("fUf").addEventListener("input",function(){ el("fUf").value=el("fUf").value.toUpperCase().replace(/[^A-Z]/g,""); });
     tela.addEventListener("input",function(){ el("fAviso").innerText=""; }); tela.addEventListener("change",function(){ el("fAviso").innerText=""; });
+    tela.addEventListener("click",function(ev){ var c=ev.target.closest && ev.target.closest(".chip"); if(c){ ev.preventDefault(); c.remove(); atualizarProcs(); } });
+    el("fProcAdd").addEventListener("change",function(){ var n=this.value; this.value=""; if(!n || procsMarcados().indexOf(n)>=0) return; el("fProcSel").insertAdjacentHTML("beforeend",'<button type="button" class="chip on" data-p="'+esc(n)+'">'+esc(n)+' ✕</button>'); atualizarProcs(); });
     el("fVoltar").onclick=function(){ ir(etapa-1); };
     el("fSeguir").onclick=seguir;
     iniciarAssinatura();
@@ -278,6 +288,9 @@
     return true;
   }
   function seguir(){ if(validar()!==true) return; if(etapa<2) ir(etapa+1); else enviar(); }
+  function atualizarProcs(){ var m=[].map.call(document.querySelectorAll("#fProcSel .chip"),function(c){ return c.getAttribute("data-p"); }); [].forEach.call(el("fProcAdd").options,function(o){ if(o.value) o.disabled=m.indexOf(o.value)>=0; }); }
+  function procsMarcados(){ var l=[].map.call(document.querySelectorAll(".chip.on"),function(c){ return c.getAttribute("data-p"); }); if(v("o_estetico_outro")) l.push(v("o_estetico_outro")); return l; }
+  function procsTexto(){ var l=procsMarcados().map(function(n){ return "• "+n; }); if(v("o_estetico_quando")) l.push("Último: "+v("o_estetico_quando")); return l.join("\n"); }
   function resp(k){ var r=document.querySelector('input[name="s_'+k+'"]:checked'); return r?r.value:""; }
   function coletar(){
     var saude={}; SAUDE.forEach(function(q){
@@ -292,7 +305,7 @@
       cadastro:{nome:v("fNome").replace(/\s+/g," "),cpf:v("fCpf"),nasc:v("fNasc"),whats:v("fWhats"),email:v("fEmail"),cep:v("fCep"),rua:v("fRua"),numero:v("fNumero"),complemento:v("fComp"),bairro:v("fBairro"),cidade:v("fCidade"),uf:v("fUf"),estadoCivil:v("fCivil"),profissao:v("fProf"),emergNome:v("fEmNome"),emergParentesco:v("fEmPar"),emergTel:v("fEmTel"),indicacao:v("fInd"),
         respNome:menor()?v("fRespNome"):"",respCpf:menor()?v("fRespCpf"):"",respParentesco:menor()?v("fRespPar"):"",respTel:menor()?v("fRespTel"):""},
       anamnese:{queixa:v("fQueixa"),objetivo:v("fObjetivo"),historicoSaude:saude,med:v("fMed"),hab:habTexto,
-        historicoEstetico:{fez:resp("estetico"),procedimento:resp("estetico")==="Sim"?v("o_estetico"):"",teveIntercorrencia:resp("intercorrencia"),intercorrencia:resp("intercorrencia")==="Sim"?v("o_intercorrencia"):""}},
+        historicoEstetico:{fez:resp("estetico"),procedimento:resp("estetico")==="Sim"?procsMarcados().join(", "):"",procedimentos:resp("estetico")==="Sim"?procsTexto():"",teveIntercorrencia:resp("intercorrencia"),intercorrencia:resp("intercorrencia")==="Sim"?v("o_intercorrencia"):""}},
       assinatura:el("fAssin").toDataURL("image/png"),
       consentimento:{veracidade:true,lgpd:true,em:new Date().toISOString(),porResponsavel:menor(),responsavel:menor()?v("fRespNome"):"",texto:el("fLgpdTxt").innerText,declaracao:el("fVerdadeTxt").innerText}
     };

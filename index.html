@@ -21109,7 +21109,7 @@ document.addEventListener("DOMContentLoaded",function(){
 <script>
 /* v25: proteção contra dois aparelhos marcarem o mesmo horário + versão no menu */
 (function(){
-  var VERSAO_TELA="v47";
+  var VERSAO_TELA="v48";
   var DATA_VERSAO="21/12/2026";
 
   /* ---------- Versão no menu ---------- */
@@ -22778,14 +22778,11 @@ document.addEventListener("DOMContentLoaded",function(){
     var marcador=function(e){ var x=E(e+" "); return x?x:"• "; };
     var clinica=String(c.clinica||"").trim();
     var end=[String(dc.endereco||"").trim(),String(dc.cidade||"").trim()].filter(Boolean).join(" - ");
-    var t="Olá"+(nome?", *"+nome+"*":"")+"!"+E(" 😊")+"\n\n";
-    t+=(a.data===isoHoje(0)?"Confirmando seu horário:":"Passando para lembrar do seu horário:")+"\n";
-    t+=marcador("📅")+"*"+quando.charAt(0).toUpperCase()+quando.slice(1)+"*\n";
-    if(proc) t+=marcador("💆")+"*Procedimento:* "+proc+"\n";
-    if(prof) t+=marcador("👩‍⚕️")+"*Profissional:* "+prof+"\n";
-    if(clinica) t+=marcador("📍")+"*"+clinica+"*"+(end?"\n"+end:"")+"\n";
-    t+="\n"+E("✅ ")+"*Confirme sua presença por aqui:*\n"+link+"\n\n";
-    t+="_Se precisar cancelar ou remarcar, é só usar o mesmo link._";
+    /* v48: mensagem curta, com um link só (confirmar, remarcar ou cancelar ficam na página) */
+    var t="Olá"+(nome?", *"+nome+"*":"")+"!"+E(" 😊")+"\n";
+    t+=(a.data===isoHoje(0)?"Seu horário é ":"Lembrete do seu horário: ")+"*"+quando+"*"+(proc?" — "+proc:"")+(prof?", com "+prof:"")+".\n";
+    if(clinica) t+=marcador("📍")+clinica+(end?" · "+end:"")+"\n";
+    t+="\n"+E("👉 ")+"*Toque no link para confirmar, remarcar ou cancelar:*\n"+link;
     return t;
   };
   function idDaLinha(linha){
@@ -22796,7 +22793,7 @@ document.addEventListener("DOMContentLoaded",function(){
   /* roda antes do clique do WhatsApp do computador (fase de captura na janela) */
   window.addEventListener("click",function(ev){
     try{
-      var a=ev.target && ev.target.closest ? ev.target.closest('.ini-ag a[href*="wa.me"]') : null;
+      var a=ev.target && ev.target.closest ? ev.target.closest('.ini-ag a[href*="wa.me"]:not(.fch-btn):not(.rap-aval)') : null;
       if(!a) return;
       var id=idDaLinha(a.closest(".ini-ag")); if(!id) return;
       var link=window.prepararLinkConfirmacaoSistema(id); if(!link) return;
@@ -23472,7 +23469,13 @@ document.addEventListener("DOMContentLoaded",function(){
         var p=pacientePorNome(a&&a.paciente);
         if(precisaFicha(p)){
           var lf=window.prepararLinkFichaSistema(p);
-          if(lf) t+="\n\n"+E("📋 ")+"*Antes da consulta, preencha sua ficha de cadastro e saúde (uns 5 minutos):*\n"+lf;
+          var tok=lf ? (lf.split("t=")[1]||"") : "";
+          if(tok){
+            /* o link da ficha fica guardado no agendamento e aparece como botão na página de confirmação */
+            var lista=G("agenda"), item=lista.find(function(x){ return String(x.id)===String(a.id); });
+            if(item && item.tokenInfo && item.tokenInfo.ficha!==tok){ item.tokenInfo.ficha=tok; try{ set("agenda",lista); }catch(e){} try{ sincronizarModuloAposSalvarSistema("agenda"); }catch(e){} }
+            t+="\n\n"+E("📋 ")+"_No mesmo link você também preenche sua ficha antes da consulta._";
+          }
         }
       }catch(e){ console.warn("Ficha na confirmação:",e); }
       return t;
@@ -23509,6 +23512,17 @@ document.addEventListener("DOMContentLoaded",function(){
       var acoes=linha.querySelector(".ini-ag-acoes"); if(!acoes) return;
       acoes.insertAdjacentHTML("afterbegin",'<a class="btn-light fch-btn'+(ja?" fch-enviada":"")+'" target="_blank" rel="noopener" data-pac="'+encodeURIComponent(p.nome)+'" href="https://wa.me/55'+w+'" title="Mandar para a paciente o link da ficha de cadastro e saúde">'+(ja?"📋 Ficha enviada":"📋 Enviar ficha")+'</a>');
     });
+  }
+
+  function decorarCentral(){
+    var area=el("areaProntuario"); if(!area || recurso!==true) return;
+    var hero=area.querySelector(".prontuario-paciente-hero"); if(!hero || hero.querySelector(".fch-btn")) return;
+    var p=null; try{ p=pacienteAtualInline(); }catch(e){}
+    if(!precisaFicha(p)) return;
+    var w=dig(p.whats||p.tel); if(w.length<10) return;
+    var acoes=hero.querySelector(".prontuario-acoes-profissionais"); if(!acoes) return;
+    var mapa=lerJ(CH_TOK,{}), ja=mapa[String(p.id)] && mapa[String(p.id)].enviadoEm;
+    acoes.insertAdjacentHTML("beforeend",'<a class="btn-light fch-btn'+(ja?" fch-enviada":"")+'" target="_blank" rel="noopener" data-pac="'+encodeURIComponent(p.nome)+'" href="https://wa.me/55'+w+'" title="Mandar para a paciente o link da ficha de cadastro e saúde">'+(ja?"📋 Ficha enviada":"📋 Enviar ficha")+'</a>');
   }
 
   /* ---------- traz as fichas preenchidas para o sistema ---------- */
@@ -23625,10 +23639,11 @@ document.addEventListener("DOMContentLoaded",function(){
 
   /* ---------- etiqueta na Central: anamnese veio pelo link ---------- */
   var pend=false;
-  function agendar(){ if(pend) return; pend=true; requestAnimationFrame(function(){ pend=false; try{ decorarInicio(); }catch(e){ console.warn("Ficha (Início):",e); } try{ avisoInicio(); }catch(e){ console.warn("Ficha (aviso):",e); } }); }
+  function agendar(){ if(pend) return; pend=true; requestAnimationFrame(function(){ pend=false; try{ decorarInicio(); }catch(e){ console.warn("Ficha (Início):",e); } try{ avisoInicio(); }catch(e){ console.warn("Ficha (aviso):",e); } try{ decorarCentral(); }catch(e){ console.warn("Ficha (Central):",e); } }); }
   function observar(){
-    var d=el("dashboard"); if(!d){ setTimeout(observar,1000); return; }
+    var d=el("dashboard"), pr=el("prontuario"); if(!d){ setTimeout(observar,1000); return; }
     new MutationObserver(agendar).observe(d,{childList:true,subtree:true});
+    if(pr) new MutationObserver(agendar).observe(pr,{childList:true,subtree:true});
     agendar();
   }
   observar();

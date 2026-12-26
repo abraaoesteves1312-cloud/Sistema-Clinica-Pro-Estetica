@@ -35,6 +35,8 @@
   .ja{font-size:15px;color:#5a4a3c;margin:0 0 16px;background:#fff3d6;border-radius:10px;padding:10px 12px}
   .erro{color:#a3332b}
   .rodape{font-size:12px;color:#8a7a6c;margin:22px 0 0;text-align:center}
+  a.ficha{display:block;text-align:center;margin:16px 0 0;padding:14px;border-radius:14px;border:2px solid #e2cdb4;color:#7a4f1c;font-weight:700;text-decoration:none;background:#fff}
+  a.ficha.destaque{background:#c9944a;border-color:#c9944a;color:#fff;font-size:17px}
 </style>
 </head>
 <body>
@@ -65,6 +67,10 @@
   }
   var ROTULO={confirmado:"Você confirmou este horário.",cancelado:"Você cancelou este horário.",remarcar:"Você pediu para remarcar este horário."};
 
+  function botaoFicha(destaque){
+    var f=String(dados&&dados.ficha||""); if(!/^[0-9a-f]{24,64}$/.test(f)) return "";
+    return '<a class="ficha'+(destaque?" destaque":"")+'" href="ficha.html?t='+f+'">📋 Preencher minha ficha antes da consulta</a>';
+  }
   function mostrar(){
     var d=dados;
     var quando=dataLonga(d.data)+" às "+esc(d.hora);
@@ -78,6 +84,7 @@
         '<button class="remarcar" data-r="remarcar">🔄 Quero remarcar</button>'+
         '<button class="cancelar" data-r="cancelado">Cancelar horário</button>'+
       '</div>'+
+      botaoFicha()+
       '<p class="rodape">Gestão Estética Pro</p>';
     Array.prototype.forEach.call(tela.querySelectorAll("button[data-r]"),function(b){ b.onclick=function(){ responder(b.getAttribute("data-r")); }; });
   }
@@ -96,7 +103,7 @@
         var w=linkWhats("Olá! Sou "+(dados.primeiro_nome||"paciente")+" e preciso remarcar meu horário de "+dataLonga(dados.data).toLowerCase()+" às "+dados.hora+".");
         html='<h1>Pedido de remarcação enviado</h1><p class="msg">A clínica já foi avisada e vai combinar um novo horário com você.</p>'+(w?'<a class="whats" href="'+w+'">💬 Falar com a clínica no WhatsApp</a>':"");
       }
-      tela.innerHTML=(dados.clinica?'<p class="clinica">'+esc(dados.clinica)+'</p>':"")+html+'<p class="rodape">Pode fechar esta página.</p>';
+      tela.innerHTML=(dados.clinica?'<p class="clinica">'+esc(dados.clinica)+'</p>':"")+html+(r!=="cancelado"?botaoFicha(true):"")+'<p class="rodape">'+(r!=="cancelado"&&botaoFicha()?"":"Pode fechar esta página.")+'</p>';
     }).catch(function(){
       Array.prototype.forEach.call(tela.querySelectorAll("button"),function(b){ b.disabled=false; });
       alert("Não foi possível enviar agora. Confira a internet e tente de novo.");

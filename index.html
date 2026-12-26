@@ -21109,7 +21109,7 @@ document.addEventListener("DOMContentLoaded",function(){
 <script>
 /* v25: proteção contra dois aparelhos marcarem o mesmo horário + versão no menu */
 (function(){
-  var VERSAO_TELA="v46";
+  var VERSAO_TELA="v47";
   var DATA_VERSAO="21/12/2026";
 
   /* ---------- Versão no menu ---------- */
@@ -22658,7 +22658,9 @@ document.addEventListener("DOMContentLoaded",function(){
     }catch(e){ return false; } /* sem internet: tenta de novo depois */
     return recurso;
   };
-  setTimeout(function(){ try{ window.verificarLinkConfirmacaoSistema(); }catch(e){} },4000);
+  /* v47: tenta de novo a cada 3 segundos até conseguir (antes era uma vez só, 4 s depois de abrir:
+     quem fazia login depois disso ficava sem o link na mensagem) */
+  (function tentar(){ try{ window.verificarLinkConfirmacaoSistema().then(function(r){ if(recurso===null) setTimeout(tentar,3000); }).catch(function(){ setTimeout(tentar,3000); }); }catch(e){ setTimeout(tentar,3000); } })();
 
   /* ---------- envio e baixa: os campos novos vão junto com o agendamento ---------- */
   var paraOnlineBase=window.agendaParaOnlineSistema;
@@ -23630,7 +23632,7 @@ document.addEventListener("DOMContentLoaded",function(){
     agendar();
   }
   observar();
-  setTimeout(function(){ window.verificarFichaPacienteSistema().then(agendar); },4000);
+  (function tentar(){ try{ window.verificarFichaPacienteSistema().then(function(){ if(recurso===null) setTimeout(tentar,3000); else agendar(); }).catch(function(){ setTimeout(tentar,3000); }); }catch(e){ setTimeout(tentar,3000); } })();
 
   var css=document.createElement("style");
   css.textContent=".fch-btn{text-decoration:none;text-align:center;font-weight:700}.fch-enviada{opacity:.7}"+

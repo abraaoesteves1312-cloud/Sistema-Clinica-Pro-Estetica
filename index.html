@@ -21109,7 +21109,7 @@ document.addEventListener("DOMContentLoaded",function(){
 <script>
 /* v25: proteção contra dois aparelhos marcarem o mesmo horário + versão no menu */
 (function(){
-  var VERSAO_TELA="v45";
+  var VERSAO_TELA="v46";
   var DATA_VERSAO="21/12/2026";
 
   /* ---------- Versão no menu ---------- */
@@ -23353,8 +23353,9 @@ document.addEventListener("DOMContentLoaded",function(){
     }
     if(acoes){
       var hoje=new Date(), iso=hoje.getFullYear()+"-"+String(hoje.getMonth()+1).padStart(2,"0")+"-"+String(hoje.getDate()).padStart(2,"0");
-      var ultimo=G("agenda").filter(function(a){ return norm(a.paciente)===norm(p.nome) && String(a.data||"")<=iso; }).sort(function(x,y){ return String(y.data+y.hora).localeCompare(String(x.data+x.hora)); })[0];
-      var html=botaoAvaliacao(p.nome, ultimo?"ag"+ultimo.id:"pac"+p.id, "btn-light");
+      /* só depois de algum atendimento concluído (status "Atendido") */
+      var ultimo=G("agenda").filter(function(a){ return norm(a.paciente)===norm(p.nome) && String(a.data||"")<=iso && /atendido/i.test(String(a.status||"")); }).sort(function(x,y){ return String(y.data+y.hora).localeCompare(String(x.data+x.hora)); })[0];
+      var html=ultimo ? botaoAvaliacao(p.nome, "ag"+ultimo.id, "btn-light") : "";
       if(html) acoes.insertAdjacentHTML("beforeend",html);
     }
   }

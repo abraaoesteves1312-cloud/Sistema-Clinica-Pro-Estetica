@@ -43,6 +43,10 @@
   .sn label.marcado{background:#c9944a;border-color:#c9944a;color:#fff;font-weight:700}
   .perg input.obs{display:none;margin-top:8px}
   .perg.sim input.obs{display:block}
+  .perg .subs{display:none;margin-top:6px}
+  .perg.sim .subs{display:block}
+  .perg label.sub{display:block;font-size:14px;font-weight:600;margin:8px 0 0}
+  .perg label.sub input,.perg label.sub select{margin-top:4px}
   .perg.falta{border-color:#d9534f;background:#fff6f5}
   .botoes{display:flex;gap:10px;margin-top:18px}
   button{font:inherit;font-size:17px;font-weight:700;border:0;border-radius:14px;padding:15px;cursor:pointer;flex:1}
@@ -73,17 +77,28 @@
   var token=new URLSearchParams(location.search).get("t")||"";
   var info=null, etapa=0, temAssinatura=false;
   var SAUDE=[
-    ["alergias","Possui alergias?","Qual alergia?"],
-    ["medicamentos","Usa medicamentos?","Quais medicamentos?"],
-    ["doencas","Tem alguma doença pré-existente?","Qual doença?"],
-    ["gestante","Está gestante ou amamentando?","Observação"],
-    ["queloide","Tem histórico de queloide (cicatriz alta)?","Observação"],
-    ["anticoagulante","Usa anticoagulante (afina o sangue)?","Qual medicamento?"],
-    ["diabetes","Tem diabetes, pressão alta ou doença autoimune?","Qual condição?"],
-    ["herpes","Tem herpes ativa ou que volta com frequência?","Observação"],
-    ["cirurgia","Fez alguma cirurgia recente?","Qual cirurgia e quando?"],
-    ["marcapasso","Tem marca-passo ou implante metálico?","Qual?"],
-    ["acidos","Usa ácidos ou cremes fortes na pele?","Qual produto?"]
+    ["alergias","Possui alergias?",[["aque","A quê","A quê? (remédio, alimento, cosmético...)"],["reacao","Reação","Que reação teve?"]]],
+    ["medicamentos","Usa medicamentos?",[["quais","Quais","Quais medicamentos?"],["paraque","Para quê","Para que usa?"]]],
+    ["doencas","Tem alguma doença pré-existente?",[["qual","Qual","Qual doença?"],["trat","Tratamento","Faz tratamento? Qual?"]]],
+    ["gestante","Está gestante ou amamentando?",[["sit","Situação","Situação","sel:Gestante|Amamentando"],["tempo","Tempo","Quantas semanas / meses?"]]],
+    ["queloide","Tem histórico de queloide (cicatriz alta)?",[["local","Local","Em qual local do corpo?"]]],
+    ["anticoagulante","Usa anticoagulante (afina o sangue)?",[["qual","Qual","Qual medicamento?"]]],
+    ["diabetes","Tem diabetes, pressão alta ou doença autoimune?",[["qual","Qual","Qual condição?"],["controle","Controle","Está controlada? Usa remédio?"]]],
+    ["herpes","Tem herpes ativa ou que volta com frequência?",[["local","Local","Em qual local?"],["freq","Frequência","Com que frequência aparece?"]]],
+    ["cirurgia","Fez alguma cirurgia recente?",[["qual","Qual","Qual cirurgia?"],["quando","Quando","Quando foi?"]]],
+    ["marcapasso","Tem marca-passo?",[]],
+    ["implante","Tem implante metálico (pinos, placas, próteses)?",[["qual","Qual","Qual implante?"],["local","Local","Em qual local do corpo?"]]],
+    ["acidos","Usa ácidos ou cremes fortes na pele?",[["qual","Qual","Qual ácido ou produto?"],["tempo","Há quanto tempo","Há quanto tempo usa?"]]]
+  ];
+  var INT=["Leve","Moderada","Intensa"];
+  var HAB=[
+    ["fuma","Fuma","Fuma (cigarro, vape)?",INT,"Quanto?"],
+    ["alcool","Álcool","Bebe bebida alcoólica?",INT,"Quanto?"],
+    ["atividade","Atividade física","Pratica atividade física?",INT,"Intensidade"],
+    ["sol","Sol","Se expõe ao sol?",INT,"Quanto?"],
+    ["protetor","Protetor solar","Usa protetor solar?",["FPS 15","FPS 30","FPS 50","FPS 60 ou mais","Não sei o fator"],"Qual fator?"],
+    ["agua","Água","Bebe água todos os dias?",["Menos de 1 litro","1 a 2 litros","Mais de 2 litros"],"Quanto por dia?"],
+    ["sono","Dorme bem","Dorme bem?",["Leve","Moderado","Intenso"],"Como é o sono?"]
   ];
 
   function esc(t){ return String(t==null?"":t).replace(/[&<>"']/g,function(c){ return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]; }); }
@@ -106,10 +121,21 @@
     var pn=info.primeiro_nome?String(info.primeiro_nome).toLowerCase():"";
     pn=pn?pn.charAt(0).toUpperCase()+pn.slice(1):"";
     var perguntas=SAUDE.map(function(q){
+      var sub=q[2].map(function(f){
+        if(f[3]&&f[3].indexOf("sel:")===0) return '<label class="sub">'+f[2]+'<select id="o_'+q[0]+'_'+f[0]+'"><option value=""></option>'+f[3].slice(4).split("|").map(function(o){ return '<option>'+o+'</option>'; }).join("")+'</select></label>';
+        return '<label class="sub">'+f[2]+'<input id="o_'+q[0]+'_'+f[0]+'"></label>';
+      }).join("")+'<label class="sub">Observação <span class="opc">(opcional)</span><input id="o_'+q[0]+'_obs"></label>';
       return '<div class="perg" data-k="'+q[0]+'"><b>'+q[1]+'</b><div class="sn">'+
         '<label><input type="radio" name="s_'+q[0]+'" value="Sim">Sim</label>'+
         '<label><input type="radio" name="s_'+q[0]+'" value="Não">Não</label></div>'+
-        '<input class="obs" id="o_'+q[0]+'" placeholder="'+q[2]+'"></div>';
+        '<div class="subs">'+sub+'</div></div>';
+    }).join("");
+    var habitos=HAB.map(function(h){
+      return '<div class="perg hab" data-k="hab_'+h[0]+'"><b>'+h[2]+'</b><div class="sn">'+
+        '<label><input type="radio" name="s_hab_'+h[0]+'" value="Sim">Sim</label>'+
+        '<label><input type="radio" name="s_hab_'+h[0]+'" value="Não">Não</label></div>'+
+        (h[3]?'<div class="subs"><label class="sub">'+h[4]+'<select id="o_hab_'+h[0]+'"><option value=""></option>'+h[3].map(function(o){ return '<option>'+o+'</option>'; }).join("")+'</select></label></div>':"")+
+        '</div>';
     }).join("");
     tela.innerHTML=(info.clinica?'<p class="clinica">'+esc(info.clinica)+'</p>':"")+
       '<h1>Olá'+(pn?", "+esc(pn):"")+'!</h1>'+
@@ -143,7 +169,8 @@
         '<label class="c">Qual resultado você espera? <span class="opc">(opcional)</span><textarea id="fObjetivo"></textarea></label>'+
         perguntas+
         '<label class="c">Remédios, vitaminas ou suplementos que usa <span class="opc">(opcional)</span><textarea id="fMed"></textarea></label>'+
-        '<label class="c">Hábitos: sono, água, sol, cigarro, álcool, atividade física <span class="opc">(opcional)</span><textarea id="fHab"></textarea></label>'+
+        '<h2 style="margin-top:14px">Hábitos</h2>'+habitos+
+        '<label class="c">Outros hábitos ou observações <span class="opc">(opcional)</span><textarea id="fHab"></textarea></label>'+
         '<div class="perg" data-k="estetico"><b>Já fez algum procedimento estético?</b><div class="sn">'+
           '<label><input type="radio" name="s_estetico" value="Sim">Sim</label><label><input type="radio" name="s_estetico" value="Não">Não</label></div>'+
           '<input class="obs" id="o_estetico" placeholder="Qual procedimento e quando?">'+
@@ -253,12 +280,18 @@
   function seguir(){ if(validar()!==true) return; if(etapa<2) ir(etapa+1); else enviar(); }
   function resp(k){ var r=document.querySelector('input[name="s_'+k+'"]:checked'); return r?r.value:""; }
   function coletar(){
-    var saude={}; SAUDE.forEach(function(q){ var r=resp(q[0]); saude[q[0]]={resposta:r,observacao:r==="Sim"?v("o_"+q[0]):""}; });
+    var saude={}; SAUDE.forEach(function(q){
+      var r=resp(q[0]), partes=[];
+      if(r==="Sim"){ q[2].forEach(function(f){ var x=v("o_"+q[0]+"_"+f[0]); if(x) partes.push(f[1]+": "+x); }); var ob=v("o_"+q[0]+"_obs"); if(ob) partes.push((partes.length?"Obs: ":"")+ob); }
+      saude[q[0]]={resposta:r,observacao:partes.join(" · ")};
+    });
+    var hb=[]; HAB.forEach(function(h){ var r=resp("hab_"+h[0]); if(!r) return; var t=h[1]+": "+r; if(r==="Sim"&&h[3]&&v("o_hab_"+h[0])) t+=" ("+v("o_hab_"+h[0])+")"; hb.push(t); });
+    var habTexto=[hb.length?"[Hábitos] "+hb.join("; "):"",v("fHab")].filter(Boolean).join("\n");
     return {
       versao:1,
       cadastro:{nome:v("fNome").replace(/\s+/g," "),cpf:v("fCpf"),nasc:v("fNasc"),whats:v("fWhats"),email:v("fEmail"),cep:v("fCep"),rua:v("fRua"),numero:v("fNumero"),complemento:v("fComp"),bairro:v("fBairro"),cidade:v("fCidade"),uf:v("fUf"),estadoCivil:v("fCivil"),profissao:v("fProf"),emergNome:v("fEmNome"),emergParentesco:v("fEmPar"),emergTel:v("fEmTel"),indicacao:v("fInd"),
         respNome:menor()?v("fRespNome"):"",respCpf:menor()?v("fRespCpf"):"",respParentesco:menor()?v("fRespPar"):"",respTel:menor()?v("fRespTel"):""},
-      anamnese:{queixa:v("fQueixa"),objetivo:v("fObjetivo"),historicoSaude:saude,med:v("fMed"),hab:v("fHab"),
+      anamnese:{queixa:v("fQueixa"),objetivo:v("fObjetivo"),historicoSaude:saude,med:v("fMed"),hab:habTexto,
         historicoEstetico:{fez:resp("estetico"),procedimento:resp("estetico")==="Sim"?v("o_estetico"):"",teveIntercorrencia:resp("intercorrencia"),intercorrencia:resp("intercorrencia")==="Sim"?v("o_intercorrencia"):""}},
       assinatura:el("fAssin").toDataURL("image/png"),
       consentimento:{veracidade:true,lgpd:true,em:new Date().toISOString(),porResponsavel:menor(),responsavel:menor()?v("fRespNome"):"",texto:el("fLgpdTxt").innerText,declaracao:el("fVerdadeTxt").innerText}

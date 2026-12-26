@@ -19600,7 +19600,7 @@ document.addEventListener("DOMContentLoaded",function(){
   }
 
   /* ---------- Central do paciente mais enxuta, com alertas ---------- */
-  const ALERTAS={alergias:"Alergia",medicamentos:"Usa medicamentos",gestante:"Gestante ou lactante",anticoagulante:"Usa anticoagulante",queloide:"Histórico de queloide",marcapasso:"Marca-passo ou implante metálico",herpes:"Herpes",diabetes:"Diabetes, pressão alta ou autoimune",doencas:"Doença pré-existente",cirurgia:"Cirurgia recente",acidos:"Usa ácidos na pele"};
+  const ALERTAS={alergias:"Alergia",medicamentos:"Usa medicamentos",gestante:"Gestante ou lactante",anticoagulante:"Usa anticoagulante",queloide:"Histórico de queloide",marcapasso:"Marca-passo",implante:"Implante metálico",herpes:"Herpes",diabetes:"Diabetes, pressão alta ou autoimune",doencas:"Doença pré-existente",cirurgia:"Cirurgia recente",acidos:"Usa ácidos na pele"};
   function ultimaAnamnese(p){
     try{ const l=get("anamnese").filter(x=>registroDoPacienteProntuarioSistema(x,p)); return l.sort((a,b)=>String(b.data||"").localeCompare(String(a.data||""))||(Number(b.id)-Number(a.id)))[0]||null; }catch(e){ return null; }
   }
@@ -21109,7 +21109,7 @@ document.addEventListener("DOMContentLoaded",function(){
 <script>
 /* v25: proteção contra dois aparelhos marcarem o mesmo horário + versão no menu */
 (function(){
-  var VERSAO_TELA="v48";
+  var VERSAO_TELA="v49";
   var DATA_VERSAO="21/12/2026";
 
   /* ---------- Versão no menu ---------- */
@@ -23908,7 +23908,7 @@ document.addEventListener("DOMContentLoaded",function(){
   }
 
   /* ---------- 5) Central: etiqueta de menor + responsável no Cadastro + Anamnese completa ---------- */
-  var ROT={alergias:"Alergia",medicamentos:"Usa medicamentos",doencas:"Doença pré-existente",gestante:"Gestante ou lactante",queloide:"Histórico de queloide",anticoagulante:"Usa anticoagulante",diabetes:"Diabetes, pressão alta ou autoimune",herpes:"Herpes",cirurgia:"Cirurgia recente",marcapasso:"Marca-passo ou implante metálico",acidos:"Usa ácidos na pele"};
+  var ROT={alergias:"Alergia",medicamentos:"Usa medicamentos",doencas:"Doença pré-existente",gestante:"Gestante ou lactante",queloide:"Histórico de queloide",anticoagulante:"Usa anticoagulante",diabetes:"Diabetes, pressão alta ou autoimune",herpes:"Herpes",cirurgia:"Cirurgia recente",marcapasso:"Marca-passo",implante:"Implante metálico",acidos:"Usa ácidos na pele"};
   function detalheAnamnese(x){
     var h=x.historicoSaude||{}, partes=[];
     var sim=Object.keys(h).filter(function(k){ return h[k] && h[k].resposta==="Sim"; }).map(function(k){ return esc(ROT[k]||k)+(h[k].observacao?" ("+esc(h[k].observacao)+")":""); });
@@ -23918,7 +23918,7 @@ document.addEventListener("DOMContentLoaded",function(){
     if(x.med) partes.push('<div>💊 <b>Medicamentos:</b> '+esc(x.med)+'</div>');
     var he=x.historicoEstetico||{};
     if(he.fez==="Sim" || he.procedimento) partes.push('<div>✨ <b>Procedimentos anteriores:</b> '+esc(he.procedimento||"Sim")+(he.teveIntercorrencia==="Sim"?' · <b>Teve intercorrência:</b> '+esc(he.intercorrencia||"sim"):"")+'</div>');
-    if(x.hab) partes.push('<div>🌙 <b>Hábitos:</b> '+esc(x.hab)+'</div>');
+    if(x.hab) partes.push('<div>🌙 <b>Hábitos:</b> '+esc(String(x.hab).replace(/^\[Hábitos\]\s*/,"")).replace(/\n/g,"<br>")+'</div>');
     var resp=String(x.obs||"").match(/Assinada pelo responsável legal: (.*?)\. Autorizou/);
     if(resp) partes.push('<div>👨‍👩‍👧 <b>Assinada pelo responsável:</b> '+esc(resp[1])+'</div>');
     if(x.assinatura && /^data:image\//.test(x.assinatura)) partes.push('<div class="men-ass"><small>Assinatura</small><img src="'+x.assinatura+'" alt="Assinatura"></div>');
@@ -24097,6 +24097,157 @@ document.addEventListener("DOMContentLoaded",function(){
     ".lgn-caixa h3{margin:0 0 2px}.lgn-sub{margin:0 0 14px;color:#8a7a6c;font-size:13px}.lgn-caixa b{display:block}.lgn-caixa small{display:block;color:#7a6a5c;margin:2px 0 8px;font-size:13px}"+
     ".lgn-caixa input{width:100%;box-sizing:border-box;padding:11px;border:1px solid #d8c8b6;border-radius:10px;font-size:16px}"+
     ".lgn-aviso{min-height:18px;font-size:13px;color:#a3332b;margin:8px 0}.lgn-aviso.ok{color:#2f6b3c}.lgn-acoes{display:flex;gap:8px;flex-wrap:wrap}.lgn-dica{margin-top:12px!important}";
+  document.head.appendChild(css);
+})();
+</script>
+
+<script>
+/* v49 - Anamnese mais fácil: cada "Sim" abre perguntas próprias, uma por linha; marca-passo e implante separados; hábitos com Sim/Não e intensidade */
+(function(){
+  function el(id){ return document.getElementById(id); }
+  function esc(t){ return String(t==null?"":t).replace(/[&<>"']/g,function(c){ return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]; }); }
+  /* [campo, rótulo curto (vai para o texto salvo), pergunta mostrada, tipo opcional] */
+  var SPEC={
+    alergias:[["aque","A quê","A quê? (remédio, alimento, cosmético...)"],["reacao","Reação","Que reação teve?"]],
+    medicamentos:[["quais","Quais","Quais medicamentos?"],["paraque","Para quê","Para que usa?"]],
+    doencas:[["qual","Qual","Qual doença?"],["trat","Tratamento","Faz tratamento? Qual?"]],
+    gestante:[["sit","Situação","Situação","sel:Gestante|Amamentando"],["tempo","Tempo","Quantas semanas / meses?"]],
+    queloide:[["local","Local","Em qual local do corpo?"]],
+    anticoagulante:[["qual","Qual","Qual medicamento?"]],
+    diabetes:[["qual","Qual","Qual condição? (diabetes, pressão alta, autoimune...)"],["controle","Controle","Está controlada? Usa remédio?"]],
+    herpes:[["local","Local","Em qual local?"],["freq","Frequência","Com que frequência aparece?"]],
+    cirurgia:[["qual","Qual","Qual cirurgia?"],["quando","Quando","Quando foi?"]],
+    marcapasso:[],
+    implante:[["qual","Qual","Qual implante? (pino, placa, prótese, DIU de cobre...)"],["local","Local","Em qual local do corpo?"]],
+    acidos:[["qual","Qual","Qual ácido ou produto?"],["tempo","Há quanto tempo","Há quanto tempo usa?"]]
+  };
+  /* [campo, rótulo salvo, pergunta, opções que aparecem no "Sim", título das opções] */
+  var INT=["Leve","Moderada","Intensa"];
+  var HAB=[
+    ["fuma","Fuma","Fuma (cigarro, vape)?",INT,"Quanto?"],
+    ["alcool","Álcool","Bebe bebida alcoólica?",INT,"Quanto?"],
+    ["atividade","Atividade física","Pratica atividade física?",INT,"Intensidade"],
+    ["sol","Sol","Se expõe ao sol?",INT,"Quanto?"],
+    ["protetor","Protetor solar","Usa protetor solar?",["FPS 15","FPS 30","FPS 50","FPS 60 ou mais","Não sei o fator"],"Qual fator?"],
+    ["agua","Água","Bebe água todos os dias?",["Menos de 1 litro","1 a 2 litros","Mais de 2 litros"],"Quanto por dia?"],
+    ["sono","Dorme bem","Dorme bem?",["Leve","Moderado","Intenso"],"Como é o sono?"]
+  ];
+  var D_IN=Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,"value");
+  var D_TA=Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,"value");
+
+  /* texto salvo: "A quê: dipirona · Reação: inchaço · Obs: ..." (o resto do sistema continua lendo como antes) */
+  function compor(key){
+    var partes=[];
+    (SPEC[key]||[]).forEach(function(f){ var i=el("anm_"+key+"_"+f[0]); var v=i?String(i.value||"").trim():""; if(v) partes.push(f[1]+": "+v); });
+    var o=el("anm_"+key+"_obs"); var ov=o?String(o.value||"").trim():"";
+    if(ov) partes.push((partes.length?"Obs: ":"")+ov);
+    return partes.join(" · ");
+  }
+  function separar(key,texto){
+    var spec=SPEC[key]||[], sobra=[];
+    spec.forEach(function(f){ var i=el("anm_"+key+"_"+f[0]); if(i) i.value=""; });
+    String(texto||"").split(" · ").forEach(function(pedaco){
+      pedaco=pedaco.trim(); if(!pedaco) return;
+      var f=spec.find(function(s){ return pedaco.indexOf(s[1]+": ")===0; });
+      if(f){ var i=el("anm_"+key+"_"+f[0]); if(i) i.value=pedaco.slice(f[1].length+2); }
+      else sobra.push(pedaco.indexOf("Obs: ")===0?pedaco.slice(5):pedaco);
+    });
+    var o=el("anm_"+key+"_obs"); if(o) o.value=sobra.join(" · ");
+  }
+  function campoHTML(key,f){
+    if(f[3] && f[3].indexOf("sel:")===0){
+      return '<label class="anm-linha"><span>'+esc(f[2])+'</span><select id="anm_'+key+'_'+f[0]+'"><option value=""></option>'+f[3].slice(4).split("|").map(function(o){ return '<option>'+esc(o)+'</option>'; }).join("")+'</select></label>';
+    }
+    return '<label class="anm-linha"><span>'+esc(f[2])+'</span><input id="anm_'+key+'_'+f[0]+'"></label>';
+  }
+  function marcadoSim(key){ var r=document.querySelector('#anamnese input[name="saude_'+key+'"][value="Sim"]'); return !!(r && r.checked); }
+  function mostrar(key){ var b=el("anm_box_"+key); if(b) b.style.display=marcadoSim(key)?"":"none"; }
+
+  function montarSaude(){
+    var box=el("historicoSaudeInteligente"); if(!box || box.dataset.anm) return;
+    box.dataset.anm="1";
+    /* marca-passo e implante metálico viram duas perguntas */
+    var mp=box.querySelector('.saude-item[data-key="marcapasso"]');
+    if(mp && !box.querySelector('.saude-item[data-key="implante"]')){
+      var st=mp.querySelector("strong"); if(st) st.textContent="Tem marca-passo?";
+      mp.insertAdjacentHTML("afterend",
+        '<div class="saude-item" data-key="implante"><div class="saude-topo"><strong>Tem implante metálico (pinos, placas, próteses)?</strong><div class="saude-opcoes">'+
+        '<label><input type="radio" name="saude_implante" value="Sim" onchange="toggleSaudeObs(\'implante\')">Sim</label>'+
+        '<label><input type="radio" name="saude_implante" value="Não" onchange="toggleSaudeObs(\'implante\')" checked>Não</label>'+
+        '</div></div><input class="saude-obs" id="obs_implante" placeholder="Qual implante / observação"></div>');
+    }
+    [].forEach.call(box.querySelectorAll(".saude-item"),function(item){
+      var key=item.dataset.key, obs=el("obs_"+key); if(!obs || obs.dataset.anm) return;
+      obs.dataset.anm="1"; obs.classList.add("anm-oculto");
+      var html='<div class="anm-box" id="anm_box_'+key+'" style="display:none">'+(SPEC[key]||[]).map(function(f){ return campoHTML(key,f); }).join("")+
+        '<label class="anm-linha"><span>Observação</span><input id="anm_'+key+'_obs" placeholder="(opcional)"></label></div>';
+      obs.insertAdjacentHTML("afterend",html);
+      /* o campo antigo continua sendo o que o sistema salva e lê: ele junta as linhas novas */
+      Object.defineProperty(obs,"value",{configurable:true,
+        get:function(){ return compor(key); },
+        set:function(v){ D_IN.set.call(this,v); separar(key,v); setTimeout(function(){ mostrar(key); },0); }});
+      [].forEach.call(item.querySelectorAll('input[name="saude_'+key+'"]'),function(r){ r.addEventListener("change",function(){ mostrar(key); }); });
+      mostrar(key);
+    });
+  }
+
+  /* ---------- hábitos ---------- */
+  function habResumo(){
+    var p=[];
+    HAB.forEach(function(h){
+      var r=document.querySelector('#anamnese input[name="anmhab_'+h[0]+'"]:checked'); if(!r) return;
+      var s=h[1]+": "+r.value;
+      if(r.value==="Sim" && h[3]){ var i=el("anmhab_"+h[0]+"_int"); if(i && i.value) s+=" ("+i.value+")"; }
+      p.push(s);
+    });
+    return p.length?"[Hábitos] "+p.join("; "):"";
+  }
+  function habMostrar(h){ var r=document.querySelector('#anamnese input[name="anmhab_'+h[0]+'"][value="Sim"]'); var s=el("anmhab_"+h[0]+"_int"); if(s){ s.style.display=(r&&r.checked)?"":"none"; if(!(r&&r.checked)) s.value=""; } }
+  function habCarregar(linha){
+    HAB.forEach(function(h){ [].forEach.call(document.querySelectorAll('#anamnese input[name="anmhab_'+h[0]+'"]'),function(r){ r.checked=false; }); var s=el("anmhab_"+h[0]+"_int"); if(s) s.value=""; });
+    String(linha||"").replace(/^\[Hábitos\]\s*/,"").split(";").forEach(function(p){
+      var m=p.trim().match(/^(.+?): (Sim|Não)(?: \((.+)\))?$/); if(!m) return;
+      var h=HAB.find(function(x){ return x[1]===m[1]; }); if(!h) return;
+      var r=document.querySelector('#anamnese input[name="anmhab_'+h[0]+'"][value="'+m[2]+'"]'); if(r) r.checked=true;
+      var s=el("anmhab_"+h[0]+"_int"); if(s && m[3]) s.value=m[3];
+    });
+    HAB.forEach(habMostrar);
+  }
+  function montarHabitos(){
+    var ta=el("anaHabitos"); if(!ta || ta.dataset.anm) return;
+    ta.dataset.anm="1";
+    ta.placeholder="Outros hábitos ou observações (alimentação, sono, rotina...)";
+    var html='<div class="anm-habitos" id="anmHabitos"><b>Hábitos</b>'+HAB.map(function(h){
+      return '<div class="anm-hab"><span>'+esc(h[2])+'</span><div class="anm-hab-op">'+
+        '<label><input type="radio" name="anmhab_'+h[0]+'" value="Sim">Sim</label><label><input type="radio" name="anmhab_'+h[0]+'" value="Não">Não</label>'+
+        (h[3]?'<select id="anmhab_'+h[0]+'_int" style="display:none" title="'+esc(h[4])+'"><option value="">'+esc(h[4])+'</option>'+h[3].map(function(i){ return '<option>'+esc(i)+'</option>'; }).join("")+'</select>':"")+
+        '</div></div>';
+    }).join("")+'</div>';
+    ta.insertAdjacentHTML("beforebegin",html);
+    HAB.forEach(function(h){ [].forEach.call(document.querySelectorAll('#anamnese input[name="anmhab_'+h[0]+'"]'),function(r){ r.addEventListener("change",function(){ habMostrar(h); }); }); });
+    /* o que o sistema salva em "hábitos" = resumo das respostas + o texto livre */
+    Object.defineProperty(ta,"value",{configurable:true,
+      get:function(){ var livre=String(D_TA.get.call(this)||"").trim(), r=habResumo(); return [r,livre].filter(Boolean).join("\n"); },
+      set:function(v){
+        var linhas=String(v==null?"":v).split("\n"), primeira=linhas[0]||"";
+        if(/^\[Hábitos\]/.test(primeira)){ habCarregar(primeira); D_TA.set.call(this,linhas.slice(1).join("\n")); }
+        else { habCarregar(""); D_TA.set.call(this,v); }
+      }});
+  }
+
+  function montar(){ try{ montarSaude(); }catch(e){ console.warn("Anamnese (saúde):",e); } try{ montarHabitos(); }catch(e){ console.warn("Anamnese (hábitos):",e); } }
+  if(document.readyState==="loading") document.addEventListener("DOMContentLoaded",montar); else montar();
+  setTimeout(montar,1500);
+
+  var css=document.createElement("style");
+  css.textContent=
+    ".saude-obs.anm-oculto,.saude-obs.anm-oculto.ativa{display:none!important}"+
+    ".anm-box{display:grid;gap:8px;margin:10px 0 2px;padding:10px 12px;background:#fffaf4;border:1px solid #efdcc6;border-radius:12px}"+
+    ".anm-linha{display:grid;grid-template-columns:minmax(180px,38%) 1fr;gap:10px;align-items:center;font-size:14px;color:#5a4a3c;margin:0}.anm-linha input,.anm-linha select{margin:0}"+
+    ".anm-habitos{border:1px solid #efdcc6;border-radius:14px;padding:12px 14px;margin:8px 0;background:#fffdfa}.anm-habitos>b{display:block;margin-bottom:6px;color:var(--gold,#9a6524)}"+
+    ".anm-hab{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:7px 0;border-top:1px dashed #efdcc6;font-size:14px}.anm-hab:first-of-type{border-top:0}"+
+    ".anm-hab-op{display:flex;gap:12px;align-items:center;flex-wrap:wrap}.anm-hab-op label{display:flex;gap:4px;align-items:center;margin:0;cursor:pointer}.anm-hab-op input{width:auto;margin:0}.anm-hab-op select{width:auto!important;min-width:130px;margin:0!important;padding:6px 8px}"+
+    "@media(max-width:700px){.anm-linha{grid-template-columns:1fr;gap:4px}.anm-hab{flex-direction:column;align-items:flex-start}}";
   document.head.appendChild(css);
 })();
 </script>
